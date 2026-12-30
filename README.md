@@ -61,7 +61,7 @@ Requires Python 3.11+.
 
 ```bash
 # Use just the memory layer
-cd mem && pip install -e ".[dev]" && python -m pytest tests/ -v
+cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
 python -m agent_memory.memory_cli health
 
 # Or run the assistant example

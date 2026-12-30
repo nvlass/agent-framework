@@ -26,9 +26,6 @@ classifiers = [
 
 dependencies = [
     "numpy>=1.24.0",
-    "chromadb>=0.4.0",
-    "llama-cpp-python>=0.2.0",
-    "hdbscan>=0.8.33",
 ]
 
 [project.optional-dependencies]
@@ -43,8 +40,20 @@ cli = [
 sqlite-vec = [
     "sqlite-vec>=0.1",
 ]
+chromadb = [
+    "chromadb>=0.4.0",
+]
+clustering = [
+    "hdbscan>=0.8.33",
+]
+llama-cpp = [
+    "llama-cpp-python>=0.2.0",
+]
+full = [
+    "agent-memory[chromadb,clustering,llama-cpp]",
+]
 all = [
-    "agent-memory[dev,cli]",
+    "agent-memory[dev,cli,full]",
 ]
 
 [project.scripts]

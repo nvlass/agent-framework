@@ -15,10 +15,6 @@ from datetime import datetime, timedelta
 from collections import Counter
 import numpy as np
 
-# Clustering
-import hdbscan
-from sklearn.metrics.pairwise import cosine_similarity as sklearn_cosine_similarity
-
 if TYPE_CHECKING:
     from .memory_store import Episode
 
@@ -145,7 +141,16 @@ class EpisodeClusterer:
             norms = np.linalg.norm(embeddings, axis=1, keepdims=True)
             embeddings = embeddings / np.maximum(norms, 1e-10)
 
-        # Cluster with HDBSCAN
+        # Imported here so everything but clustering works where hdbscan can't be
+        # installed (it compiles native code, impractical on small ARM boards).
+        try:
+            import hdbscan
+        except ImportError as exc:
+            raise ImportError(
+                "Memory consolidation needs hdbscan: "
+                "pip install 'agent-memory[clustering]'"
+            ) from exc
+
         clusterer = hdbscan.HDBSCAN(
             min_cluster_size=self.min_cluster_size,
             min_samples=self.min_samples,

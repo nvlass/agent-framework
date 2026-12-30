@@ -98,12 +98,14 @@ without dependencies:
 ```bash
 pip install pyyaml
 pip install --no-deps -e ../tools -e ../mind -e ../patterns -e ../core -e .
-pip install --only-binary :all: ddgs html2text croniter   # search, pages, recurring tasks
+pip install html2text croniter                     # pages, recurring tasks
+pip install --only-binary :all: "ddgs==9.14.3" "primp==1.2.3"   # web search
 ```
 
-`--only-binary` matters for `ddgs`: its newest versions need a `primp` that has no
-ARMv6 build, and pip would spend hours compiling it. This way pip picks an older
-version that fits (9.9.3 does).
+Install `ddgs` on its own: if it fails, pip installs nothing from that command.
+Newer versions need a `primp` without an ARMv6 build, which pip would try to compile
+with Rust. The builds come from piwheels, which Raspberry Pi OS uses by default, and
+its `lxml` covers the system Python (3.11 or 3.13) but not 3.12.
 
 LiteMemory has its own table and can't see a full database's memories. To move an
 existing agent over, convert its memory database first, then point `db:` at the

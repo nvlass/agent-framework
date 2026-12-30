@@ -6,7 +6,7 @@ its own table, so opening a full database with it finds no memories. This
 copies episodes and reflections into a separate database it can read.
 
 The source is opened read-only. Memories already in the destination are
-skipped, so it is safe to re-run. Needs only the standard library.
+skipped, so it is safe to re-run. Doesn't need agent-memory itself.
 
 Usage:
     python import_to_lite.py backup/agent_memory.db agent_memory_lite.db --dry-run

@@ -913,7 +913,8 @@ def build_assistant_tools(
                 c = conversation_bus.reply(int(conversation_id), message,
                                            done=bool(done))
             except ConversationError as exc:
-                return f"Could not reply: {exc}"
+                # Raised, not returned: a refused reply must not end the loop.
+                raise RuntimeError(f"Could not reply: {exc}") from exc
             if c["state"] == "closed":
                 why = {"done": "you closed it", "turn_limit": "turn limit reached",
                        }.get(c["closed_reason"], c["closed_reason"])
@@ -978,6 +979,7 @@ def build_assistant_tools(
             returns="string",
             permission=PermissionLevel.SAFE,
             execute=_talk_reply,
+            ends_loop=True,
         ))
 
         registry.register(ToolDefinition(

@@ -32,12 +32,14 @@ class ToolResult:
         error: Error message if execution failed
         duration_ms: Execution time in milliseconds
         tool_name: Name of the tool that was executed
+        ends_loop: Copied from the tool when it succeeds; always False on failure
     """
     success: bool
     output: Any = None
     error: Optional[str] = None
     duration_ms: int = 0
     tool_name: str = ""
+    ends_loop: bool = False
 
 
 class ToolExecutor:
@@ -161,7 +163,8 @@ class ToolExecutor:
                               output = result,
                               error = None,
                               duration_ms = round(duration),
-                              tool_name = tool_name)
+                              tool_name = tool_name,
+                              ends_loop = tool.ends_loop)
         except Exception as ex:
             duration = (time.time() - tstart) * 1000.0
             logger.error("Tool %s raised exception: %s: %s", tool_name, type(ex).__name__, ex)

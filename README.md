@@ -40,9 +40,9 @@ Each package is independently installable and separately tested. Depend on just
 | Package | What it does | Tests |
 |---------|--------------|-------|
 | `mem/` — **agent-memory** | Episodic store (SQLite + vectors), reflection, HDBSCAN consolidation, cross-domain analogy | 234 |
-| `tools/` — **agent-tools** | Tool schema, registry, sandboxed executor, per-tool permissions | 115 |
+| `tools/` — **agent-tools** | Tool schema, registry, sandboxed executor, per-tool permissions | 117 |
 | `mind/` — **agent-mind** | Goal stack, planner, introspection triggers | 134 |
-| `patterns/` — **agent-patterns** | ReAct, Plan-and-Execute, Reflexion — composable loops | 95 |
+| `patterns/` — **agent-patterns** | ReAct, Plan-and-Execute, Reflexion — composable loops | 97 |
 | `core/` — **agent-core** | Soul/identity, prompt assembly, orchestration, multi-agent (spawn, mailbox, conversations), LLM backends | 252 |
 
 ## Two worked examples

@@ -81,6 +81,8 @@ class ToolDefinition:
         timeout_seconds: Maximum execution time before timeout
         execute: Synchronous execution callable
         execute_async: Asynchronous execution callable (optional)
+        ends_loop: A successful call completes the task, so an agent loop should
+            stop instead of asking for another step. Signal failure by raising.
     """
     name: str
     description: str
@@ -91,6 +93,7 @@ class ToolDefinition:
     timeout_seconds: int = 30
     execute: Optional[Callable] = None
     execute_async: Optional[Callable] = None
+    ends_loop: bool = False
 
     ## TODO: add a simpler, single line description of how to execute
     ## think "EXEC: git-fetch", "EXEC: git-checkout <branch>"

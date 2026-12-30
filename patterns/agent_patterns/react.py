@@ -117,6 +117,7 @@ class ReactLoop(Pattern):
 
         Stops on:
         - Reasoner returns an answer
+        - A tool marked ends_loop succeeds (success, with its output as the answer)
         - Max iterations reached
         - Reflection triggered
         - Abort event received
@@ -189,6 +190,18 @@ class ReactLoop(Pattern):
 
                 if aborted or reflect_trigger:
                     break
+
+                if tool_result.success and getattr(tool_result, "ends_loop", False):
+                    answer = str(tool_result.output)
+                    logger.info("Iteration %d: %s ends the loop", iterations, reasoning.action)
+                    context.event_bus.publish(PatternComplete(
+                        goal_id = goal.id,
+                        success = True,
+                        summary = answer,
+                    ))
+                    return ReactResult(success = True,
+                                       answer = answer,
+                                       iterations = iterations)
 
                 trigger = context.monitor.should_reflect()
                 if trigger:

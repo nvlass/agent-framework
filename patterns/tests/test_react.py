@@ -28,6 +28,7 @@ class FakeToolResult:
     output: Any = None
     error: Optional[str] = None
     tool_name: str = ""
+    ends_loop: bool = False
 
 
 class FakeRegistry:
@@ -265,3 +266,29 @@ class TestPatternInterface:
         result = loop.run(ctx)
         assert not result.success
         assert "no goal" in result.summary
+
+
+# --- ends_loop ---
+
+def test_ends_loop_tool_stops_after_success():
+    executor = FakeToolExecutor({"reply": FakeToolResult(True, "Replied", ends_loop=True)})
+    reasoner = MockReasoner([ReasoningResult("answer them", action="reply")] * 3)
+    context = make_context()
+    completed = []
+    context.event_bus.subscribe(PatternComplete, completed.append)
+
+    result = ReactLoop(executor, reasoner).execute(context)
+
+    assert (result.success, result.answer, result.iterations) == (True, "Replied", 1)
+    assert len(executor.calls) == 1
+    assert [e.summary for e in completed] == ["Replied"]
+
+
+def test_failed_ends_loop_tool_can_be_retried():
+    executor = FakeToolExecutor({"reply": FakeToolResult(False, error="refused", ends_loop=True)})
+    reasoner = MockReasoner([
+        ReasoningResult("try", action="reply"),
+        ReasoningResult("give up", answer="could not reply"),
+    ])
+    result = ReactLoop(executor, reasoner).execute(make_context())
+    assert (result.answer, result.iterations) == ("could not reply", 2)

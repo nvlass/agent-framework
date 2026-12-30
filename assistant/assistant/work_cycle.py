@@ -379,7 +379,8 @@ class WorkCycle:
             f"Reply using the talk_reply tool with conversation_id={c['id']}. "
             "Advance the discussion substantively; if it has reached a natural "
             "conclusion or the turn limit is close, set done=true to close it. "
-            "A peer agent is waiting on your reply — do not ignore it."
+            "Do any research or note-taking first: this session ends once your "
+            "reply is sent. A peer agent is waiting on it — do not ignore it."
         )
 
     def _goal_from_todos(self) -> str | None:

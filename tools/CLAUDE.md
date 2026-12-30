@@ -27,6 +27,7 @@ From the master roadmap, these decisions are resolved:
 ### 2. Execution: Sync by default, async-capable design
 - Synchronous execution as the default (simpler mental model)
 - Tool definition includes `async_capable: bool` flag
+- `ends_loop: bool` marks a tool whose success completes the task: `ReactLoop` stops there. Such a tool must raise on failure, not return an error string
 - `execute()` works; `execute_async()` is a stub that raises `NotImplementedError`
 - Interface designed to support async variants
 
@@ -623,5 +624,5 @@ covers the original need.
 ---
 
 **Last Updated:** 2026-12-30
-**Status:** Core, built-in tools and memory bridge done — 115 tests
+**Status:** Core, built-in tools and memory bridge done — 117 tests
 **Developers:** Nikos & Claude

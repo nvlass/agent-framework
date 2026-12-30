@@ -49,7 +49,7 @@ Hierarchical memory system with learning capabilities:
 ---
 
 ### 2. agent-tools ✅ Core Complete
-**Status:** Core complete — tool definition, registry, executor, shell/system/code tools, memory bridge (115 tests). `execute_async()` is still a stub
+**Status:** Core complete — tool definition, registry, executor, shell/system/code tools, memory bridge (117 tests). `execute_async()` is still a stub
 **Location:** `./tools/`
 
 Unified abstraction for agent tool use:
@@ -237,7 +237,7 @@ Use **familiarity + stakes gating** to avoid over-analysis:
 ---
 
 ### 4. agent-patterns (Phase 2 Complete)
-**Status:** Phase 2 done — Pattern ABC, events, ReactLoop, PlanExecutor, PlanAndExecute, ReflexionLoop (95 tests)
+**Status:** Phase 2 done — Pattern ABC, events, ReactLoop, PlanExecutor, PlanAndExecute, ReflexionLoop (97 tests)
 **Location:** `./patterns/`
 
 Reusable agent execution patterns:
@@ -461,7 +461,7 @@ The binding layer - agent identity, orchestration, and safety:
 
 ### 6. assistant (in active use)
 **Status:** Where the framework is exercised — long-running agents with their own
-soul, memory and journal (38 tests)
+soul, memory and journal (40 tests)
 **Location:** `./assistant/` — setup in [SETUP.md](./assistant/SETUP.md), souls in
 [SOUL_GUIDE.md](./assistant/SOUL_GUIDE.md)
 
@@ -717,7 +717,7 @@ agents/
 
 ### Running the tests
 
-Each package is tested from its own directory (868 tests in total):
+Each package is tested from its own directory (874 tests in total):
 
 ```bash
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
@@ -730,10 +730,8 @@ The other packages need only pytest and their framework dependencies.
 **Assistant**
 1. Confirm `use_queue` with successful live cycles, then delete the rotation path
 2. Verify `meta_mind` live; then an `active_conversations` slot and better curation
-3. `terminal` flag on `ToolDefinition`, honoured by `ReactLoop` and set on
-   `talk_reply` — today the loop keeps retrying ("not your turn") after a reply
-4. Wire `GoalManager` into the work cycle (persistent goal tree, decomposition)
-5. Back off and notify on billing/auth errors — a suspended account is currently
+3. Wire `GoalManager` into the work cycle (persistent goal tree, decomposition)
+4. Back off and notify on billing/auth errors — a suspended account is currently
    just retried every interval
 
 **Framework**

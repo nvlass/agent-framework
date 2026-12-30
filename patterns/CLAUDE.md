@@ -85,5 +85,5 @@ cd patterns && python -m pytest tests/ -v
 ---
 
 **Last Updated:** 2026-12-30
-**Status:** ReAct, Plan-and-Execute and Reflexion done; goal-oriented pattern open — 95 tests
+**Status:** ReAct, Plan-and-Execute and Reflexion done; goal-oriented pattern open — 97 tests
 **Developers:** Nikos & Claude

@@ -175,3 +175,18 @@ class TestToolExecutor:
         result = executor.execute("greet")
         assert result.success is True
         assert result.duration_ms >= 40  # at least ~50ms, with some tolerance
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_ends_loop_is_reported_only_on_success(fails):
+    def run():
+        if fails:
+            raise RuntimeError("refused")
+        return "sent"
+
+    registry = ToolRegistry()
+    registry.register(ToolDefinition(
+        name="finish", description="finish", execute=run, ends_loop=True))
+    result = ToolExecutor(registry, lambda tool: True).execute("finish")
+    assert result.success is not fails
+    assert result.ends_loop is not fails

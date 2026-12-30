@@ -113,6 +113,8 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
   prompt is ordered to keep that prefix stable.
 - `log_level: INFO` logs prompt, cached and completion tokens for each Fireworks
   call: `grep usage assistant.log`. If cached stays at 0, something is wrong.
+- Side calls (critic, inner voice, handoff, reflection, ...) reason at low effort on
+  Fireworks. "Reply cut off" in the log means a call ran out of output tokens.
 - The work cycle and curiosity both do background research. Running one is
   usually enough: `curiosity_interval: 0`, and `work_cycle.interval: 21600` for
   four cycles a day.

@@ -338,6 +338,9 @@ class ConversationBuffer:
 # Low-level HTTP helper
 # ---------------------------------------------------------------------------
 
+_REASONING_ROOM = 4096
+
+
 def _call_llm_raw(
     llm,
     messages: list[dict],
@@ -351,6 +354,30 @@ def _call_llm_raw(
     FireworksLLM, AnthropicLLM, and OpenAILLM — each handles its own
     format translation and streaming internally.
 
+    An explicit ``max_tokens`` marks a short side task (critic, handoff, ...) and
+    means room for the *answer*. Where the backend supports it, such calls reason
+    at low effort with extra room, since reasoning counts towards the limit and
+    could otherwise use all of it.
+
     Returns a normalized response dict: {"choices": [{"message": {...}}], ...}
     """
-    return llm.call_raw(messages, max_tokens=max_tokens, temperature=temperature, tools=tools)
+    kwargs = {"temperature": temperature, "tools": tools}
+    if max_tokens and getattr(llm, "supports_reasoning_effort", False) is True:
+        try:
+            response = llm.call_raw(messages, max_tokens=max_tokens + _REASONING_ROOM,
+                                    reasoning_effort="low", **kwargs)
+        except RuntimeError as exc:
+            if "reasoning" not in str(exc).lower():
+                raise
+            logger.info("Model rejects reasoning_effort (%s); not sending it again", exc)
+            llm.supports_reasoning_effort = False
+            response = llm.call_raw(messages, max_tokens=max_tokens, **kwargs)
+    else:
+        response = llm.call_raw(messages, max_tokens=max_tokens, **kwargs)
+
+    choice = (response.get("choices") or [{}])[0]
+    if choice.get("finish_reason") == "length":
+        logger.warning("Reply cut off at the output limit (max_tokens=%s, %d characters "
+                       "of answer)", max_tokens or "default",
+                       len((choice.get("message") or {}).get("content") or ""))
+    return response

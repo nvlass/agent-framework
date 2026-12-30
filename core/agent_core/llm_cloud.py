@@ -651,6 +651,7 @@ class OpenAILLM(ChatLLMInterface):
         max_tokens: int = 0,
         temperature: float = 0.7,
         tools: Optional[list[dict]] = None,
+        reasoning_effort: Optional[str] = None,
     ) -> dict:
         """Call /v1/chat/completions with raw OpenAI-format message dicts.
 
@@ -664,6 +665,8 @@ class OpenAILLM(ChatLLMInterface):
             "max_tokens": effective_max_tokens,
             "temperature": temperature,
         }
+        if reasoning_effort:
+            body["reasoning_effort"] = reasoning_effort
         if tools:
             body["tools"] = [{"type": "function", "function": t} for t in tools]
             body["tool_choice"] = "auto"
@@ -723,6 +726,7 @@ class FireworksLLM(OpenAILLM):
     _BASE_URL = "https://api.fireworks.ai/inference"
     _DEFAULT_MODEL = "accounts/fireworks/models/deepseek-v4-pro"
     _USER_AGENT = "agent-core/1.0"
+    supports_reasoning_effort = True
 
     def __init__(
         self,
@@ -758,12 +762,14 @@ class FireworksLLM(OpenAILLM):
     def _log_usage(self, response: dict) -> None:
         usage = response.get("usage") or {}
         details = usage.get("prompt_tokens_details") or {}
+        out_details = usage.get("completion_tokens_details") or {}
         logger.info(
-            "%s usage: %s prompt (%s cached), %s completion tokens",
+            "%s usage: %s prompt (%s cached), %s completion tokens (%s reasoning)",
             self._model.rsplit("/", 1)[-1],
             usage.get("prompt_tokens", 0),
             details.get("cached_tokens") or 0,
             usage.get("completion_tokens", 0),
+            out_details.get("reasoning_tokens", "?"),
         )
 
     def call_raw(
@@ -772,9 +778,11 @@ class FireworksLLM(OpenAILLM):
         max_tokens: int = 0,
         temperature: float = 0.7,
         tools: Optional[list[dict]] = None,
+        reasoning_effort: Optional[str] = None,
     ) -> dict:
         response = super().call_raw(messages, max_tokens=max_tokens,
-                                    temperature=temperature, tools=tools)
+                                    temperature=temperature, tools=tools,
+                                    reasoning_effort=reasoning_effort)
         self._log_usage(response)
         return response
 

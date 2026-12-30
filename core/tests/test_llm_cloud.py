@@ -797,3 +797,19 @@ def test_stream_keeps_reasoning():
     message = _parse_sse_stream(lines)["choices"][0]["message"]
     assert message["reasoning_content"] == "first then"
     assert message["content"] == "answer"
+
+
+def test_reasoning_effort_is_sent_only_when_given():
+    from agent_core.llm_cloud import FireworksLLM
+    llm = FireworksLLM(api_key="k")
+    bodies = []
+
+    def fake_post(req, *args):
+        bodies.append(json.loads(req.data))
+        return {"choices": [{"message": {"content": "x"}}]}
+
+    with patch("agent_core.llm_cloud._post_with_retry", fake_post):
+        llm.call_raw([], reasoning_effort="low")
+        llm.call_raw([])
+    assert bodies[0]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in bodies[1]

@@ -366,7 +366,7 @@ Use **event-based communication with shared context**:
 ---
 
 ### 5. agent-core (Phase 1 + Multi-agent Complete)
-**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 253 tests.
+**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 254 tests.
 Backends: llama.cpp, Fireworks, Anthropic, xAI/any OpenAI-compatible API
 **Location:** `./core/`
 
@@ -461,7 +461,7 @@ The binding layer - agent identity, orchestration, and safety:
 
 ### 6. assistant (in active use)
 **Status:** Where the framework is exercised — long-running agents with their own
-soul, memory and journal (68 tests)
+soul, memory and journal (73 tests)
 **Location:** `./assistant/` — setup in [SETUP.md](./assistant/SETUP.md), souls in
 [SOUL_GUIDE.md](./assistant/SOUL_GUIDE.md)
 
@@ -718,7 +718,7 @@ agents/
 
 ### Running the tests
 
-Each package is tested from its own directory (903 tests in total):
+Each package is tested from its own directory (909 tests in total):
 
 ```bash
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
@@ -735,10 +735,7 @@ The other packages need only pytest and their framework dependencies.
 4. Back off after repeated failures (billing/auth errors, a conversation turn that
    can't be answered) — these are currently retried blindly
 5. Limit tool steps per chat turn; let the agent see its own step/token/cost use
-6. Side calls have small `max_tokens` (critic 256, inner voice 200, handoff 512).
-   Reasoning counts towards that, so a reasoning model may return nothing; possibly
-   why handoffs are often empty. Check, then raise them or lower reasoning effort
-7. Friction log: record refused calls and repeated errors, and let agents report
+6. Friction log: record refused calls and repeated errors, and let agents report
    what gets in their way
 
 **Framework**

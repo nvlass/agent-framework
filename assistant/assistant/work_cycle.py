@@ -78,15 +78,16 @@ class LLMReasoner(ReasonerInterface):
             obs_block = f"Steps taken so far (tool: result):\n{obs_lines}\n"
         else:
             obs_block = "No steps taken yet.\n"
-        system = self._system
+        user = _REASONER_USER.format(goal=goal.description, observations=obs_block)
         if self._workspace is not None:
             ws = self._workspace.render()
             if ws:
-                system = f"{system}\n\n{ws}"
+                # After the observations: it changes between steps, and anything
+                # following a change misses the provider's prompt cache.
+                user = f"{user}\n\n{ws}"
         messages = [
-            {"role": "system", "content": system},
-            {"role": "user", "content": _REASONER_USER.format(
-                goal=goal.description, observations=obs_block)},
+            {"role": "system", "content": self._system},
+            {"role": "user", "content": user},
         ]
         response = _call_llm_raw(
             self._llm, messages,

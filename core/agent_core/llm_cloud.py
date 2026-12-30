@@ -21,13 +21,17 @@ Usage:
 """
 
 import json
+import logging
 import os
 import time
 import urllib.error
 import urllib.request
+import uuid
 from typing import Optional
 
 from agent_core.llm import ChatLLMInterface, ChatMessage, ChatResponse, ToolCall
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_retry_after(exc: urllib.error.HTTPError) -> Optional[float]:
@@ -727,7 +731,11 @@ class FireworksLLM(OpenAILLM):
         context_length_exceeded_behavior: str = "truncate",
         extra_headers: Optional[dict] = None,
     ) -> None:
-        headers = {"User-Agent": self._USER_AGENT}
+        # Prompt caches are per replica: a stable id keeps our requests on one.
+        headers = {
+            "User-Agent": self._USER_AGENT,
+            "x-session-affinity": uuid.uuid4().hex,
+        }
         if extra_headers:
             headers.update(extra_headers)
         super().__init__(
@@ -742,6 +750,29 @@ class FireworksLLM(OpenAILLM):
         self._context_length_exceeded_behavior = context_length_exceeded_behavior
         self._min_request_interval = min_request_interval
         self._last_call_time: float = 0.0
+
+    def _log_usage(self, response: dict) -> None:
+        usage = response.get("usage") or {}
+        details = usage.get("prompt_tokens_details") or {}
+        logger.info(
+            "%s usage: %s prompt (%s cached), %s completion tokens",
+            self._model.rsplit("/", 1)[-1],
+            usage.get("prompt_tokens", 0),
+            details.get("cached_tokens") or 0,
+            usage.get("completion_tokens", 0),
+        )
+
+    def call_raw(
+        self,
+        messages: list[dict],
+        max_tokens: int = 0,
+        temperature: float = 0.7,
+        tools: Optional[list[dict]] = None,
+    ) -> dict:
+        response = super().call_raw(messages, max_tokens=max_tokens,
+                                    temperature=temperature, tools=tools)
+        self._log_usage(response)
+        return response
 
     def chat(
         self,
@@ -790,6 +821,7 @@ class FireworksLLM(OpenAILLM):
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:
                 response = _parse_sse_stream(resp)
+            self._log_usage(response)
         except urllib.error.HTTPError as exc:
             body_text = ""
             try:

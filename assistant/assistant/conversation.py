@@ -61,7 +61,11 @@ class ConversationBuffer:
     # --- message building ---------------------------------------------------
 
     def add_user(self, content: str) -> None:
-        self._messages.append({"role": "user", "content": content})
+        self._messages.append({
+            "role": "user",
+            "content": content,
+            "_sent_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        })
 
     def add_assistant(
         self,
@@ -74,12 +78,12 @@ class ConversationBuffer:
         self._messages.append(msg)
 
     def add_background_note(self, note: str) -> None:
-        """Inject a background note into the system prompt on the next LLM call.
+        """Inject a background note into the prompt on the next LLM call.
 
         Used for curiosity findings and similar asynchronous events — the note
         is visible to the model but doesn't create a conversation turn.
         Thread-safe in CPython (list.append is atomic under the GIL).
-        Keeps only the last _max_background_notes entries to bound system prompt growth.
+        Keeps only the last _max_background_notes entries to bound prompt growth.
         """
         self._background_notes.append(note)
         if len(self._background_notes) > self._max_background_notes:
@@ -94,7 +98,7 @@ class ConversationBuffer:
         self._memory_index = tag_cloud
 
     def set_workspace(self, rendered: str) -> None:
-        """Set the Meta-Mind workspace view injected into the system prompt.
+        """Set the Meta-Mind workspace view injected into the prompt.
 
         A source-tagged summary of what the agent's *other* contexts (work cycle,
         curiosity, bus) are doing — so the conversational self isn't blind to its
@@ -148,6 +152,11 @@ class ConversationBuffer:
         The system prompt is always first. If there's a compaction summary
         from earlier in the session it's appended to the system prompt so
         the model has the historical context without it bloating the turn list.
+
+        Providers cache the longest unchanged prompt prefix, so anything that
+        changes between calls must come after the history: each user message
+        keeps its own fixed timestamp, and background notes and the workspace
+        view go on the latest user message rather than in the system prompt.
         """
         system_content = system
         if self._handoff:
@@ -157,22 +166,34 @@ class ConversationBuffer:
             )
         if self._summary:
             system_content += f"\n\n[Earlier conversation summary: {self._summary}]"
-        if self._background_notes:
-            notes = "\n".join(f"- {n}" for n in self._background_notes)
-            system_content += f"\n\n[Recent background research (autonomous):\n{notes}]"
         if self._memory_index:
             system_content += (
                 f"\n\n[Memory index — topics you have stored memories about "
                 f"(weighted count): {self._memory_index}. "
                 f"Use the recall tool when a conversation touches one of these.]"
             )
+
+        volatile = ""
+        if self._background_notes:
+            notes = "\n".join(f"- {n}" for n in self._background_notes)
+            volatile += f"\n\n[Recent background research (autonomous, not from the user):\n{notes}]"
         if self._workspace:
-            system_content += f"\n\n{self._workspace}"
-        system_content += f"\n\nCurrent date and time: {datetime.now().strftime('%Y-%m-%d %H:%M')}"
-        return [
-            {"role": "system", "content": system_content},
-            *self._drop_orphan_tool_messages(self._messages),
-        ]
+            volatile += f"\n\n{self._workspace}"
+
+        messages = [dict(m) for m in self._drop_orphan_tool_messages(self._messages)]
+        latest_user = None
+        for m in messages:
+            sent_at = m.pop("_sent_at", None)
+            if m.get("role") == "user":
+                latest_user = m
+                if sent_at:
+                    m["content"] += f"\n\n[Current date and time: {sent_at}]"
+        if latest_user is not None:
+            latest_user["content"] += volatile
+        else:
+            system_content += volatile
+            system_content += f"\n\nCurrent date and time: {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+        return [{"role": "system", "content": system_content}, *messages]
 
     def recent_turns_text(self, n: int = 8) -> str:
         """Return the last n user+assistant exchanges as readable plain text.

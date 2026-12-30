@@ -156,9 +156,17 @@ class LLMReasoner(ReasonerInterface):
 
         collecting_args = False
         args_lines: list[str] = []
+        answer_lines: list[str] | None = None
 
         for line in lines:
             stripped = line.strip()
+
+            if answer_lines is not None:
+                # An answer runs to the end, unless an action follows it
+                if not stripped.startswith("Action:"):
+                    answer_lines.append(line)
+                    continue
+                answer_lines = None
 
             # Skip code fence lines
             if stripped.startswith("```"):
@@ -184,6 +192,12 @@ class LLMReasoner(ReasonerInterface):
                 action = stripped[len("Action:"):].strip()
             elif stripped.startswith("Answer:"):
                 answer = stripped[len("Answer:"):].strip()
+                answer_lines = [answer]
+
+        if answer_lines is not None:
+            answer = "\n".join(answer_lines).strip()
+            if answer.endswith("```") and answer.count("```") % 2:
+                answer = answer[:-3].rstrip()  # closes a fence around the whole reply
 
         # Parse collected Action Args
         if args_lines:

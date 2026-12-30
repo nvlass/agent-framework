@@ -101,6 +101,16 @@ class TestParse:
         assert r.action_args == {"k": "v"}
 
 
+    def test_multiline_answer_is_kept_whole(self):
+        r = LLMReasoner._parse(
+            "Thought: hm\nAnswer: The steward.\n\nClues:\n- the clock\n- the glass")
+        assert r.answer == "The steward.\n\nClues:\n- the clock\n- the glass"
+
+    def test_multiline_answer_keeps_code_but_not_the_outer_fence(self):
+        r = LLMReasoner._parse("```\nThought: x\nAnswer: use\n```py\nf()\n```\n```")
+        assert r.answer == "use\n```py\nf()\n```"
+
+
 class TestReason:
     def test_calls_llm_and_parses(self):
         llm = MockChatLLM(["Thought: thinking\nAnswer: yes"])

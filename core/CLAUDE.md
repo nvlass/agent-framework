@@ -164,7 +164,7 @@ the reply).
 cd core && pip install -e . pytest && python -m pytest tests/ -v
 ```
 
-262 tests across 11 files.
+264 tests across 11 files.
 
 ## Completed
 

@@ -461,7 +461,7 @@ The binding layer - agent identity, orchestration, and safety:
 
 ### 6. assistant (in active use)
 **Status:** Where the framework is exercised — long-running agents with their own
-soul, memory and journal (40 tests)
+soul, memory and journal (62 tests)
 **Location:** `./assistant/` — setup in [SETUP.md](./assistant/SETUP.md), souls in
 [SOUL_GUIDE.md](./assistant/SOUL_GUIDE.md)
 
@@ -469,7 +469,8 @@ CLI, Textual TUI and headless daemon over one YAML config. Beyond conversation:
 
 - **Autonomy:** work cycle (ReAct over the full tool registry), curiosity,
   scheduled tasks, research agenda, dream/replay
-- **Continuity:** long-term memory with tag-cloud index, journal, todos, session handoff
+- **Continuity:** long-term memory with tag-cloud index, journal, todos, session
+  handoff, wake-up briefing after long downtime
 - **Self-regulation:** two-layer soul with approved proposals, nudge monitor,
   post-turn critic, inner voice
 - **Multi-agent:** spawn, mailbox, turn-taking conversations
@@ -717,7 +718,7 @@ agents/
 
 ### Running the tests
 
-Each package is tested from its own directory (874 tests in total):
+Each package is tested from its own directory (896 tests in total):
 
 ```bash
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
@@ -731,8 +732,11 @@ The other packages need only pytest and their framework dependencies.
 1. Confirm `use_queue` with successful live cycles, then delete the rotation path
 2. Verify `meta_mind` live; then an `active_conversations` slot and better curation
 3. Wire `GoalManager` into the work cycle (persistent goal tree, decomposition)
-4. Back off and notify on billing/auth errors — a suspended account is currently
-   just retried every interval
+4. Back off after repeated failures (billing/auth errors, a conversation turn that
+   can't be answered) — these are currently retried blindly
+5. Limit tool steps per chat turn; let the agent see its own step/token/cost use
+6. Friction log: record refused calls and repeated errors, and let agents report
+   what gets in their way
 
 **Framework**
 1. Fireworks streaming: the streaming `call_raw` sits in `OpenAILLM`, where a

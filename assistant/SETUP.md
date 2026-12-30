@@ -88,6 +88,8 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 | `curiosity_interval` | 0 | Background research every N seconds (0 = off) |
 | `memory_backend` | auto | `chromadb`, `sqlite-vec` or `lite` (keyword search only) |
 | `session_handoff` | false | Write a note at shutdown and resume from it at the next start |
+| `wake_after_hours` | 6 | After this long switched off, brief the agent and hold overdue tasks (0 = off) — see Waking up below |
+| `work_dir` | — | Enable file tools (read, write, edit, search, restore) inside this directory |
 | `extraction_interval` | 0 | Save durable facts from the conversation every N turns (0 = off) |
 | `critic_pass` | false | Check each idle turn for deference (requires `## Self-monitoring` in soul) |
 | `meta_mind` | false | Experimental: let chat and work cycle see what the other is doing |
@@ -114,7 +116,21 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 - The work cycle and curiosity both do background research. Running one is
   usually enough: `curiosity_interval: 0`, and `work_cycle.interval: 21600` for
   four cycles a day.
-- After downtime, overdue scheduled tasks all run at startup, so expect a burst.
+
+## Waking up
+
+After `wake_after_hours` or more switched off, the agent is told how long it was
+off, and nothing overdue runs by itself: one-off tasks wait until it chooses
+`run_held_task` or `cancel_scheduled_task`, and recurring ones continue at their
+next normal time. In daemon mode its first work cycle is spent deciding what still
+matters. Tell it what happened, or what changed, with a note:
+
+```bash
+python main.py --config ada.yaml --wake-note "I ran out of credits. The job search is on pause."
+```
+
+The same applies if the clock jumps while it is running, e.g. a laptop that slept
+or a Raspberry Pi that started before its time was set.
 
 ## Multi-agent
 

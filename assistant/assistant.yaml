@@ -108,6 +108,15 @@ max_chars: 32000
 #   and any open threads. 3-5 sentences — the feel of it, not a transcript.
 
 # ---------------------------------------------------------------------------
+# Waking up after a long time switched off
+# ---------------------------------------------------------------------------
+# If the agent was off for at least this many hours, it is told how long, overdue
+# one-off tasks are put on hold for it to run or cancel, and missed runs of
+# recurring tasks are skipped. Shorter restarts run due tasks as usual. 0 = off.
+# Say why it was off with: --wake-note "ran out of credits"
+# wake_after_hours: 6
+
+# ---------------------------------------------------------------------------
 # Background threads
 # ---------------------------------------------------------------------------
 
@@ -202,7 +211,8 @@ nudge_interval: 0
 # ---------------------------------------------------------------------------
 # File tools — sandboxed read/write (disabled by default)
 # ---------------------------------------------------------------------------
-# Enables write_file, read_file, and list_files tools.
+# Enables write_file, read_file, edit_file, search_files, restore_file and list_files.
+# The last 5 versions of each overwritten or edited file are kept in .backups/.
 # The agent can only access paths inside work_dir — path traversal is blocked.
 # Relative paths inside work_dir are fine (e.g. "reports/lua.md").
 # Absolute paths and ../escapes are rejected.

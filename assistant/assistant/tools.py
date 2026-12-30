@@ -85,8 +85,8 @@ def build_assistant_tools(
                           reply_to_message tools.
         conversation_bus: Optional ConversationBus — enables talk_to, talk_reply,
                           talk_history tools (bounded turn-taking dialogue).
-        file_tools:       Optional FileTools — enables write_file, read_file, list_files,
-                          all sandboxed to the configured work_dir.
+        file_tools:       Optional FileTools — enables write_file, read_file, edit_file,
+                          search_files, restore_file, list_files, all sandboxed to the configured work_dir.
         mail_sender:      Optional MailSender — enables the send_email tool, jailed
                           to the recipient aliases configured in the YAML.
         sandbox_cfg:      Optional dict from the ``sandbox:`` YAML section.  When
@@ -363,6 +363,19 @@ def build_assistant_tools(
             execute=lambda todo_id: todo_db.set_status(todo_id, "done"),
         ))
         registry.register(ToolDefinition(
+            name="todo_drop",
+            description=(
+                "Let go of a TODO that no longer makes sense or isn't worth doing. "
+                "The reason is kept with it."
+            ),
+            parameters=[
+                ToolParameter(name="todo_id", type="integer", description="TODO id"),
+                ToolParameter(name="reason", type="string", description="Why it's being dropped"),
+            ],
+            returns="string", permission=PermissionLevel.WRITE, timeout_seconds=5,
+            execute=lambda todo_id, reason: todo_db.drop(todo_id, reason),
+        ))
+        registry.register(ToolDefinition(
             name="todo_note",
             description=(
                 "Add a remark or observation to a TODO — e.g. what you found out, "
@@ -440,14 +453,26 @@ def build_assistant_tools(
         ))
         registry.register(ToolDefinition(
             name="list_scheduled_tasks",
-            description="List all scheduled tasks (active and completed).",
+            description="List all scheduled tasks (active, on hold and completed).",
             parameters=[],
             returns="string", permission=PermissionLevel.READ, timeout_seconds=5,
             execute=lambda: task_scheduler.list_tasks(),
         ))
         registry.register(ToolDefinition(
+            name="run_held_task",
+            description=(
+                "Run a scheduled task that was put on hold because it came due while "
+                "you were switched off."
+            ),
+            parameters=[
+                ToolParameter(name="task_id", type="integer", description="Task ID"),
+            ],
+            returns="string", permission=PermissionLevel.WRITE, timeout_seconds=5,
+            execute=lambda task_id: task_scheduler.run_held(task_id),
+        ))
+        registry.register(ToolDefinition(
             name="cancel_scheduled_task",
-            description="Cancel an active scheduled task by ID.",
+            description="Cancel an active or held scheduled task by ID.",
             parameters=[
                 ToolParameter(name="task_id", type="integer", description="Task ID"),
             ],
@@ -700,7 +725,8 @@ def build_assistant_tools(
             description=(
                 f"Write text content to a file inside the work directory ({_wd}). "
                 "Creates parent directories as needed. "
-                "Set append=true to add to an existing file instead of overwriting. "
+                "Replaces the whole file: to change part of one, use edit_file instead. "
+                "Set append=true to add to the end. "
                 "Use for producing documents, summaries, reports, or any persistent output."
             ),
             parameters=[
@@ -721,17 +747,78 @@ def build_assistant_tools(
             name="read_file",
             description=(
                 f"Read a file from the work directory ({_wd}). "
-                f"Content is capped at 20,000 chars to protect context. "
-                "Use to review previously written documents or load intermediate results."
+                "Shows up to 20,000 chars at a time; for longer files, continue with "
+                "start_line as the result tells you."
+            ),
+            parameters=[
+                ToolParameter("path", "string",
+                              "File path relative to the work directory"),
+                ToolParameter("start_line", "integer", "First line to read (default 1)",
+                              required=False, default=1),
+                ToolParameter("max_lines", "integer",
+                              "Maximum lines to return (default 0 = as many as fit)",
+                              required=False, default=0),
+            ],
+            returns="string",
+            permission=PermissionLevel.READ,
+            timeout_seconds=10,
+            execute=file_tools.read_file,
+        ))
+
+        registry.register(ToolDefinition(
+            name="edit_file",
+            description=(
+                "Change part of a file by replacing exact text. The rest of the file is "
+                "untouched, so you don't need to have read all of it. The previous "
+                "version is kept (see restore_file)."
+            ),
+            parameters=[
+                ToolParameter("path", "string",
+                              "File path relative to the work directory"),
+                ToolParameter("old_text", "string",
+                              "Text to replace, exactly as in the file; must be unique "
+                              "unless replace_all is true"),
+                ToolParameter("new_text", "string", "Replacement (empty string deletes)"),
+                ToolParameter("replace_all", "boolean", "Replace every occurrence",
+                              required=False, default=False),
+            ],
+            returns="string",
+            permission=PermissionLevel.WRITE,
+            timeout_seconds=10,
+            execute=file_tools.edit_file,
+        ))
+
+        registry.register(ToolDefinition(
+            name="search_files",
+            description=(
+                "Find text in the work directory's files, ignoring case. "
+                "Returns path:line: text for each match."
+            ),
+            parameters=[
+                ToolParameter("query", "string", "Literal text to find"),
+                ToolParameter("path", "string", "File or subdirectory to search (default: all)",
+                              required=False, default="."),
+            ],
+            returns="string",
+            permission=PermissionLevel.READ,
+            timeout_seconds=30,
+            execute=file_tools.search_files,
+        ))
+
+        registry.register(ToolDefinition(
+            name="restore_file",
+            description=(
+                "Undo the last overwrite or edit of a file by bringing back its previous "
+                "version. Calling it again switches back."
             ),
             parameters=[
                 ToolParameter("path", "string",
                               "File path relative to the work directory"),
             ],
             returns="string",
-            permission=PermissionLevel.READ,
+            permission=PermissionLevel.WRITE,
             timeout_seconds=10,
-            execute=lambda path: file_tools.read_file(path),
+            execute=file_tools.restore_file,
         ))
 
         registry.register(ToolDefinition(

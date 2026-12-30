@@ -20,7 +20,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -36,9 +36,18 @@ CREATE TABLE IF NOT EXISTS scheduled_tasks (
     active      INTEGER NOT NULL DEFAULT 1,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+CREATE TABLE IF NOT EXISTS agent_heartbeat (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    last_seen   TEXT    NOT NULL
+);
 """
 
+# Values of scheduled_tasks.active. Held tasks came due while the agent was off.
+_DONE, _ACTIVE, _HELD = 0, 1, 2
+_STATUS = {_DONE: "done", _ACTIVE: "active", _HELD: "on hold"}
+
 _CHECK_INTERVAL = 30  # seconds between due-task checks
+_BEAT_EVERY = 10  # checks between heartbeat writes (~5 min, to spare SD cards)
 _DT_FMT = "%Y-%m-%d %H:%M"
 
 
@@ -58,8 +67,10 @@ def _cron_next(expr: str, after: datetime) -> str | None:
 class TaskScheduler:
     """Background scheduler that injects due prompts into a queue."""
 
-    def __init__(self, db_path, prompt_queue: queue.Queue) -> None:
+    def __init__(self, db_path, prompt_queue: queue.Queue,
+                 wake_after_hours: float = 6) -> None:
         self._db = str(db_path)
+        self._wake_after = timedelta(hours=wake_after_hours)
         self._queue = prompt_queue
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -109,7 +120,7 @@ class TaskScheduler:
             return "No scheduled tasks."
         lines = []
         for r in rows:
-            status = "active" if r["active"] else "done"
+            status = _STATUS.get(r["active"], "active")
             sched = r["cron_expr"] if r["cron_expr"] else r["next_run"]
             prompt_preview = r["prompt"][:60] + ("..." if len(r["prompt"]) > 60 else "")
             lines.append(f"#{r['id']} [{status}] [{r['type']}] {sched} — {prompt_preview}")
@@ -124,17 +135,69 @@ class TaskScheduler:
                 return f"Task #{task_id} not found."
         return f"Task #{task_id} cancelled."
 
+    def run_held(self, task_id: int) -> str:
+        """Run a task that was put on hold while the agent was off."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT prompt FROM scheduled_tasks WHERE id=? AND active=?",
+                (task_id, _HELD)).fetchone()
+            if row is None:
+                raise ValueError(f"Task #{task_id} is not on hold.")
+            conn.execute("UPDATE scheduled_tasks SET active=?, last_run=? WHERE id=?",
+                         (_DONE, _now_str(), task_id))
+        self._queue.put(row["prompt"])
+        return f"Task #{task_id} is queued and will start on its own after this turn."
+
+    # ------------------------------------------------------------------
+    # Waking up
+    # ------------------------------------------------------------------
+
+    def last_seen(self) -> datetime | None:
+        with self._conn() as conn:
+            row = conn.execute("SELECT last_seen FROM agent_heartbeat").fetchone()
+        return datetime.strptime(row["last_seen"], _DT_FMT) if row else None
+
+    def hold_overdue(self) -> tuple[list[dict], list[dict]]:
+        """Put overdue one-off tasks on hold and skip missed recurring runs.
+
+        Returns (held, skipped); skipped tasks carry their new next_run.
+        """
+        now = _now_str()
+        held, skipped = [], []
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, prompt, cron_expr, next_run FROM scheduled_tasks "
+                "WHERE active=? AND next_run <= ? ORDER BY next_run", (_ACTIVE, now)).fetchall()
+            for row in map(dict, rows):
+                next_run = _cron_next(row["cron_expr"], datetime.now()) if row["cron_expr"] else None
+                if next_run:
+                    conn.execute("UPDATE scheduled_tasks SET next_run=? WHERE id=?",
+                                 (next_run, row["id"]))
+                    skipped.append({**row, "next_run": next_run})
+                else:
+                    conn.execute("UPDATE scheduled_tasks SET active=? WHERE id=?",
+                                 (_HELD, row["id"]))
+                    held.append(row)
+        return held, skipped
+
+    def _beat(self) -> None:
+        with self._conn() as conn:
+            conn.execute("INSERT OR REPLACE INTO agent_heartbeat (id, last_seen) VALUES (1, ?)",
+                         (_now_str(),))
+
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
     def start(self) -> None:
+        self._beat()
         self._thread = threading.Thread(target=self._run, daemon=True, name="task-scheduler")
         self._thread.start()
         log.info("TaskScheduler started")
 
     def stop(self) -> None:
         self._stop.set()
+        self._beat()
 
     # ------------------------------------------------------------------
     # Internal
@@ -155,8 +218,31 @@ class TaskScheduler:
             conn.close()
 
     def _run(self) -> None:
+        last_check = datetime.now()
+        checks = 0
         while not self._stop.wait(_CHECK_INTERVAL):
-            self._check_due()
+            try:
+                self._check(last_check)
+                checks += 1
+                if checks % _BEAT_EVERY == 0:
+                    self._beat()
+            except sqlite3.Error:
+                log.exception("TaskScheduler: check failed; will retry")
+            last_check = datetime.now()
+
+    def _check(self, last_check: datetime) -> None:
+        """Run due tasks, unless the clock jumped: the machine slept, or a board
+        without a battery-backed clock started before its time was set."""
+        now = datetime.now()
+        if self._wake_after and now - last_check >= self._wake_after:
+            from assistant.wakeup import DECIDE_PROMPT, _open_todos, briefing
+            held, skipped = self.hold_overdue()
+            log.info("TaskScheduler: clock jumped from %s; %d task(s) held", last_check, len(held))
+            if held or skipped:
+                self._queue.put(briefing(last_check, now, held, skipped,
+                                         _open_todos(self._db)) + DECIDE_PROMPT)
+            return
+        self._check_due()
 
     def _check_due(self) -> None:
         now = _now_str()

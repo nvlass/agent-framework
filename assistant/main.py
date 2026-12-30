@@ -69,6 +69,7 @@ from assistant.journal import Journal
 from assistant.research_agenda import ResearchAgenda
 from assistant.scheduler import ReflectionScheduler
 from assistant.task_scheduler import TaskScheduler
+from assistant.wakeup import DECIDE_PROMPT, wake_up
 from assistant.todo import TodoDB
 from assistant.tools import build_assistant_tools
 from assistant.critic import CriticPass
@@ -185,6 +186,8 @@ def main():
     parser.add_argument("--daemon", action="store_true",
                         help="Headless mode: no interactive input, driven by "
                              "work cycle + scheduled tasks + mailbox")
+    parser.add_argument("--wake-note", default="",
+                        help="Tell the agent why it was off, or what changed meanwhile")
     args = parser.parse_args()
 
     # Load config file, then resolve each setting: CLI > YAML > default
@@ -245,7 +248,8 @@ def main():
     journal = Journal(data_db)
     research_agenda = ResearchAgenda(data_db)
     prompt_queue: queue.Queue = queue.Queue()
-    task_scheduler = TaskScheduler(data_db, prompt_queue)
+    wake_after = float(cfg.get("wake_after_hours", 6))
+    task_scheduler = TaskScheduler(data_db, prompt_queue, wake_after_hours=wake_after)
     buffer = ConversationBuffer(max_chars=max_chars)
     if memory:
         tag_cloud = _format_tag_cloud(memory)
@@ -293,6 +297,11 @@ def main():
     executor = ToolExecutor(registry, permission_checker=lambda _: True)
     tool_schemas = registry.to_schemas()  # OpenAI function-calling format
 
+    wakeup = wake_up(task_scheduler, data_db, after_hours=wake_after, note=args.wake_note)
+    if wakeup:
+        buffer.set_wakeup(wakeup)
+        transcript.system(wakeup)
+        print(f"{wakeup}\n")
     task_scheduler.start()
 
     # Periodic reflection
@@ -353,6 +362,7 @@ def main():
             use_queue=bool(wc_cfg.get("use_queue", False)),
             tick_seconds=float(wc_cfg.get("tick_seconds", 5.0)),
             workspace=workspace,
+            wakeup=wakeup or "",
             on_cycle=lambda source, outcome, summary: (
                 buffer.add_background_note(
                     f"[Work cycle/{source}] {outcome}: {summary[:400]}"),
@@ -445,6 +455,8 @@ def main():
                   file=sys.stderr)
         print("  Mode   : daemon — Ctrl-C or SIGTERM to stop\n")
         transcript.system("Daemon mode started")
+        if wakeup and work_cycle:
+            work_cycle.enqueue_goal(wakeup + DECIDE_PROMPT)
         stop_event = threading.Event()
         signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
         try:

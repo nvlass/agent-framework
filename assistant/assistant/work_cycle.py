@@ -59,7 +59,7 @@ class LLMReasoner(ReasonerInterface):
     """ReasonerInterface backed by a chat LLM with native function calling."""
 
     def __init__(self, llm, soul_text: str = "", temperature: float = 0.4,
-                 max_tokens: int = 2048, workspace=None) -> None:
+                 max_tokens: int = 2048, workspace=None, wakeup: str = "") -> None:
         self._llm = llm
         self._temperature = temperature
         self._max_tokens = max_tokens
@@ -68,6 +68,8 @@ class LLMReasoner(ReasonerInterface):
         self._system = _REASONER_SYSTEM.format(
             soul=f"Your identity:\n{soul}" if soul else ""
         ).strip()
+        if wakeup:
+            self._system += f"\n\n{wakeup}"
 
     def reason(self, goal, observations: list[str],
                available_tools: list[dict]) -> ReasoningResult:
@@ -133,6 +135,7 @@ class WorkCycle:
         use_queue: bool = False,
         tick_seconds: float = 5.0,
         workspace=None,
+        wakeup: str = "",
     ) -> None:
         """
         Args:
@@ -151,6 +154,7 @@ class WorkCycle:
             use_queue:        Route work through the unified two-tier queue.
             tick_seconds:     Poll cadence — the max latency before a pending
                               conversation turn / scheduled prompt is noticed.
+            wakeup:           Briefing after a long time switched off, if any.
         """
         sub_registry = ToolRegistry()
         for tool in executor.registry.list_tools():
@@ -158,7 +162,8 @@ class WorkCycle:
                 sub_registry.register(tool)
         self._executor = ToolExecutor(sub_registry, permission_checker=lambda _: True)
         self._workspace = workspace  # Meta-Mind global workspace (opt-in)
-        self._reasoner = LLMReasoner(llm, soul_text=soul_text, workspace=workspace)
+        self._reasoner = LLMReasoner(llm, soul_text=soul_text, workspace=workspace,
+                                     wakeup=wakeup)
         self._soul = soul_text
         self._journal = journal
         self._todos = todo_db

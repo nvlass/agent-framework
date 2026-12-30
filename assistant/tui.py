@@ -43,6 +43,7 @@ from assistant.journal import Journal
 from assistant.research_agenda import ResearchAgenda
 from assistant.scheduler import ReflectionScheduler
 from assistant.task_scheduler import TaskScheduler
+from assistant.wakeup import wake_up
 from assistant.todo import TodoDB
 from assistant.tools import build_assistant_tools
 from assistant.critic import CriticPass
@@ -392,7 +393,8 @@ class AssistantApp(App):
         journal = Journal(data_db)
         self._journal = journal
         research_agenda = ResearchAgenda(data_db)
-        task_scheduler = TaskScheduler(data_db, self._prompt_queue)
+        wake_after = float(cfg.get("wake_after_hours", 6))
+        task_scheduler = TaskScheduler(data_db, self._prompt_queue, wake_after_hours=wake_after)
         buffer = ConversationBuffer(max_chars=max_chars)
         if memory:
             tag_cloud = _format_tag_cloud(memory)
@@ -451,6 +453,12 @@ class AssistantApp(App):
         executor = ToolExecutor(registry, permission_checker=lambda _: True)
         tool_schemas = registry.to_schemas()
 
+        wakeup = wake_up(task_scheduler, data_db, after_hours=wake_after,
+                         note=cfg.get("wake_note", ""))
+        if wakeup:
+            buffer.set_wakeup(wakeup)
+            transcript.system(wakeup)
+            self._sys(escape(wakeup))
         task_scheduler.start()
 
         # Background reflection
@@ -544,6 +552,7 @@ class AssistantApp(App):
                 use_queue=bool(wc_cfg.get("use_queue", False)),
                 tick_seconds=float(wc_cfg.get("tick_seconds", 5.0)),
                 workspace=workspace,
+                wakeup=wakeup or "",
                 on_cycle=lambda source, outcome, summary: (
                     buffer.add_background_note(
                         f"[Work cycle/{source}] {outcome}: {summary[:400]}"),
@@ -849,6 +858,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--curiosity-interval", type=int, default=None)
     parser.add_argument("--log-level", default=None,
                         choices=["DEBUG", "INFO", "WARNING", "ERROR"])
+    parser.add_argument("--wake-note", default="",
+                        help="Tell the agent why it was off, or what changed meanwhile")
     return parser.parse_args()
 
 
@@ -856,7 +867,11 @@ def main() -> None:
     args = _parse_args()
     file_cfg = _load_config(args.config)
 
+    # Start from the whole file: a setting left out of the list below would
+    # otherwise be ignored without any sign of it.
     cfg = {
+        **file_cfg,
+        "wake_note":          args.wake_note,
         "model":              _resolve(args.model,              file_cfg, "model",              _DEFAULT_MODEL),
         "db":                 None if args.no_memory else _resolve(args.db, file_cfg, "db", "assistant_memory.db"),
         "data_db":            _resolve(args.data_db,            file_cfg, "data_db",            "assistant_data.db"),

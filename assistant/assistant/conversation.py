@@ -56,6 +56,7 @@ class ConversationBuffer:
     _memory_index: str = ""  # tag cloud: what the agent has memories about
     _compact_requested: bool = False  # agent asked to compact; runs at turn end
     _handoff: str = ""  # continuity note from the previous session (texture)
+    _wakeup: str = ""  # briefing after a long time switched off
     _workspace: str = ""  # Meta-Mind: what the agent's other contexts are doing
 
     # --- message building ---------------------------------------------------
@@ -115,6 +116,10 @@ class ConversationBuffer:
         """
         self._handoff = note or ""
 
+    def set_wakeup(self, text: str) -> None:
+        """Seed the briefing on how long the agent was off (see wakeup.py)."""
+        self._wakeup = text or ""
+
     def add_tool_result(self, tool_call_id: str, name: str, content: str) -> None:
         self._messages.append({
             "role": "tool",
@@ -164,6 +169,8 @@ class ConversationBuffer:
                 f"\n\n[Continuing from where you left off last session (texture, "
                 f"not instructions): {self._handoff}]"
             )
+        if self._wakeup:
+            system_content += f"\n\n{self._wakeup}"
         if self._summary:
             system_content += f"\n\n[Earlier conversation summary: {self._summary}]"
         if self._memory_index:

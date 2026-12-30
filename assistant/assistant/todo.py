@@ -117,6 +117,13 @@ class TodoDB:
                 return f"TODO #{todo_id} not found."
         return f"TODO #{todo_id} marked {status}."
 
+    def drop(self, todo_id: int, reason: str) -> str:
+        """Cancel a todo, keeping the reason as a note."""
+        result = self.add_note(todo_id, f"Dropped: {reason}")
+        if result.endswith("not found."):
+            raise ValueError(result)
+        return self.set_status(todo_id, "cancelled")
+
     def add_note(self, todo_id: int, note: str, author: str = "agent") -> str:
         with self._conn() as conn:
             row = conn.execute("SELECT title FROM todos WHERE id=?", (todo_id,)).fetchone()

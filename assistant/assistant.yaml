@@ -19,7 +19,7 @@ soul: ./soul.txt
 # ---------------------------------------------------------------------------
 
 # Default model — used for all tasks unless overridden below.
-model: accounts/fireworks/models/gpt-oss-120b
+model: accounts/fireworks/models/deepseek-v4p1-flash
 
 # Per-task model overrides.
 # Any task not listed here falls back to the default model above.

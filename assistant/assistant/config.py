@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-_DEFAULT_MODEL = "accounts/fireworks/models/gpt-oss-120b"
+_DEFAULT_MODEL = "accounts/fireworks/models/deepseek-v4p1-flash"
 
 # Resolved at import time so callers can use it as a constant
 _SCRIPT_DIR = Path(__file__).resolve().parent.parent  # assistant/ root

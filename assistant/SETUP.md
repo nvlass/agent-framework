@@ -98,7 +98,12 @@ without dependencies:
 ```bash
 pip install pyyaml
 pip install --no-deps -e ../tools -e ../mind -e ../patterns -e ../core -e .
+pip install --only-binary :all: ddgs html2text croniter   # search, pages, recurring tasks
 ```
+
+`--only-binary` matters for `ddgs`: its newest versions need a `primp` that has no
+ARMv6 build, and pip would spend hours compiling it. This way pip picks an older
+version that fits (9.9.3 does). Dream/replay needs the full memory and is skipped.
 
 LiteMemory has its own table and can't see a full database's memories. To move an
 existing agent over, convert its memory database first, then point `db:` at the

@@ -8,6 +8,8 @@ Implements the same duck-typed interface as MemoryTools:
   recall_similar(query, limit)   → _Result(data={'memories': [...]})
   reflect_on_recent(hours, focus) → _Result
 
+random_memories(limit) has no MemoryTools counterpart; the work cycle uses it to dream.
+
 Uses SQLite FTS5 for full-text search — zero native dependencies.
 Tags are stored as plain text inside the FTS index so they are
 searchable alongside the note content.
@@ -151,6 +153,14 @@ class LiteMemory:
         except Exception:
             # FTS MATCH failed (special chars etc.) — fall back to LIKE
             return self._recall_like(query, limit)
+
+    def random_memories(self, limit: int = 40) -> list[dict]:
+        """A random sample, for dream/replay cycles."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT context, action, outcome, tags, created_at "
+                "FROM lite_memories ORDER BY RANDOM() LIMIT ?", (limit,)).fetchall()
+        return self._rows_to_memories(rows)
 
     def reflect_on_recent(self, hours: int = 1, focus: str | None = None) -> _Result:
         since = (datetime.now() - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")

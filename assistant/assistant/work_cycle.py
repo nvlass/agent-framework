@@ -468,28 +468,34 @@ class WorkCycle:
             "'no connection' is a perfectly good outcome; never force one."
         )
 
-    def _sample_disjoint_memories(self):
-        """Pick two random episodes whose topic tags don't overlap."""
+    def _random_memories(self) -> list[tuple[str, set[str]]]:
+        """Random (text, tags) pairs from whichever memory backend is in use."""
         store = getattr(self._memory, "store", None)
-        if store is None:
-            return None
-        try:
-            rows = store.conn.execute(
-                "SELECT context, action, outcome, tags FROM episodes "
-                "ORDER BY RANDOM() LIMIT 40"
-            ).fetchall()
-        except Exception:
-            log.debug("Dream sampling failed", exc_info=True)
-            return None
-        candidates = []
-        for context, action, outcome, tags_json in rows:
-            text = (outcome or context or "").strip()
-            if len(text) < 30:  # too thin to dream about
-                continue
+        if store is None:  # LiteMemory: tags are one space-separated string
+            return [(m["outcome"] or m["context"] or "", set((m["tags"] or "").lower().split()))
+                    for m in self._memory.random_memories()]
+        pairs = []
+        for context, outcome, tags_json in store.conn.execute(
+                "SELECT context, outcome, tags FROM episodes ORDER BY RANDOM() LIMIT 40"):
             try:
                 tags = {str(t).lower() for t in json.loads(tags_json or "[]")}
             except (json.JSONDecodeError, TypeError):
                 tags = set()
+            pairs.append((outcome or context or "", tags))
+        return pairs
+
+    def _sample_disjoint_memories(self):
+        """Pick two random episodes whose topic tags don't overlap."""
+        try:
+            memories = self._random_memories()
+        except Exception:
+            log.debug("Dream sampling failed", exc_info=True)
+            return None
+        candidates = []
+        for text, tags in memories:
+            text = text.strip()
+            if len(text) < 30:  # too thin to dream about
+                continue
             topics = tags - TYPE_TAGS
             candidates.append((topics, ", ".join(sorted(topics)), text[:400]))
         for i, (topics_a, label_a, text_a) in enumerate(candidates):

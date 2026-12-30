@@ -14,6 +14,7 @@ searchable alongside the note content.
 """
 
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -29,6 +30,14 @@ CREATE VIRTUAL TABLE IF NOT EXISTS lite_memories USING fts5(
     created_at UNINDEXED
 );
 """
+
+# Too common to signal relevance; matching on them alone recalls noise.
+_STOP_WORDS = frozenset(
+    "a about an and are as at be been but by can did do does for from had has "
+    "have how i in is it its me my of on or our say said she he so that the "
+    "their them they this to was we were what when where which who why with "
+    "would you your".split()
+)
 
 _REFLECT_PROMPT = """\
 Review the following memory notes and write a concise 2-3 sentence summary \
@@ -131,7 +140,7 @@ class LiteMemory:
                     "SELECT context, action, outcome, tags, created_at "
                     "FROM lite_memories WHERE lite_memories MATCH ? "
                     "ORDER BY rank LIMIT ?",
-                    (self._fts_escape(query), limit),
+                    (self._fts_query(query), limit),
                 ).fetchall()
             memories = self._rows_to_memories(rows)
             return _Result(
@@ -214,7 +223,13 @@ class LiteMemory:
             return _Result(success=False, error=str(exc))
 
     @staticmethod
-    def _fts_escape(query: str) -> str:
-        """Wrap query in double quotes for FTS5 phrase search, escaping internal quotes."""
-        escaped = query.replace('"', '""')
-        return f'"{escaped}"'
+    def _fts_query(query: str) -> str:
+        """Build an FTS5 query matching any word, ranking fuller matches first.
+
+        The whole phrase is one of the alternatives, so exact matches still win.
+        Quoting each word keeps FTS5 operators in the text from being parsed.
+        """
+        words = list(dict.fromkeys(re.findall(r"\w+", query.lower())))
+        terms = [w for w in words if w not in _STOP_WORDS] or words
+        phrase = " ".join(re.findall(r"\w+", query))
+        return " OR ".join(f'"{t}"' for t in dict.fromkeys([phrase, *terms]))

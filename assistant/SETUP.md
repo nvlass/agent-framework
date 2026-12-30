@@ -39,21 +39,54 @@ asdf reshim python
 | zlib1g-dev        | `zlib`, `gzip`                                |
 | build-essential   | gcc/make — required to compile any C extension |
 
-## pip packages (beyond pyproject.toml)
+## Installing the packages
+
+Run these from `assistant/`, in this order and in the Python environment that runs
+the agent:
 
 ```bash
-# Optional: web search and page fetching
-pip install duckduckgo-search html2text
+pip install -e "../mem[full]"    # agent-memory; see the extras below
+                                 # original Pi Zero: skip, see further down
+pip install -e ../tools
+pip install -e ../mind
+pip install -e ../patterns
+pip install -e ../core
+pip install -e .                 # the assistant itself
+```
 
-# Framework packages (install in this order)
-pip install -e "../mem[full]"     # agent-memory with ChromaDB+HDBSCAN (server)
-                                     # lighter: "../mem[sqlite-vec]" (no clustering)
-                                     # original Pi Zero: skip, see below
-pip install -e "../tools"         # agent-tools
-pip install -e "../mind"        # agent-mind
-pip install -e "../patterns"    # agent-patterns
-pip install -e "../core"        # agent-core
-pip install -e "."                 # assistant itself
+`-e` (editable) links to this checkout instead of copying it, so after a `git pull`
+you only need to restart the agent. Install again when:
+
+- a `pyproject.toml` changed: `git diff --stat ORIG_HEAD HEAD -- '*pyproject.toml'`
+  right after the pull
+- the repository moved, or you use a new virtualenv or Python version
+- the packages were installed without `-e`: `pip show agent-core` prints
+  `Editable project location` when they are linked
+
+### Extras
+
+The name in brackets adds optional dependencies, e.g. `"../mem[sqlite-vec,cli]"`.
+Quote it, or zsh reads the brackets as a pattern.
+
+| Package | Extra | Adds |
+|---|---|---|
+| `mem` | `sqlite-vec` | Vector search inside SQLite; light |
+| `mem` | `chromadb` | ChromaDB vector search |
+| `mem` | `clustering` | HDBSCAN, for finding patterns across memories |
+| `mem` | `llama-cpp` | Local models inside agent-memory |
+| `mem` | `full` | `chromadb`, `clustering` and `llama-cpp` |
+| `mem` | `cli` | The `agent-memory` command |
+| `mem`, `tools`, `mind`, `patterns` | `dev` | Test dependencies |
+
+### Optional features of the assistant
+
+The assistant has no extras; install what you use:
+
+```bash
+pip install textual                       # tui.py
+pip install croniter                      # recurring scheduled tasks
+pip install duckduckgo-search html2text   # web search, page fetching
+pip install pdfminer.six                  # reading PDFs
 ```
 
 ### Original Pi Zero (ARMv6)
@@ -146,7 +179,18 @@ About 4 characters make a token. `high` and `ultra` also tell the agent it has r
 to be thorough, and need a model with a very large context window. A separate
 `models: compaction:` model must be able to hold the longer history.
 
-A setting you write yourself wins over the level, and startup lists those. There is
+You can still set any of these yourself: your value wins over the level, whether it is
+higher or lower, and startup lists the ones that differ.
+
+```yaml
+effort: high
+max_chars: 300000        # smaller history than high gives
+work_cycle:
+  interval: 7200
+  max_iterations: 30     # more steps than high gives
+```
+
+There is
 no spending cap: set a limit with your provider. The map is `EFFORT_LEVELS` in
 `assistant/config.py`. Local llama-server models ignore `effort`.
 

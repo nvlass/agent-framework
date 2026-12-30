@@ -161,7 +161,7 @@ the reply).
 ## Testing
 
 ```bash
-cd core && pip install -e ".[dev]" && python -m pytest tests/ -v
+cd core && pip install -e . pytest && python -m pytest tests/ -v
 ```
 
 252 tests across 10 files.

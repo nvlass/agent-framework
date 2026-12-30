@@ -46,13 +46,33 @@ asdf reshim python
 pip install duckduckgo-search html2text
 
 # Framework packages (install in this order)
-pip install -e "../mem"           # agent-memory with ChromaDB+HDBSCAN (server / Pi 3+)
-                                     # Pi Zero: skip this — LiteMemory is used automatically
+pip install -e "../mem[full]"     # agent-memory with ChromaDB+HDBSCAN (server)
+                                     # lighter: "../mem[sqlite-vec]" (no clustering)
+                                     # original Pi Zero: skip, see below
 pip install -e "../tools"         # agent-tools
 pip install -e "../mind"        # agent-mind
 pip install -e "../patterns"    # agent-patterns
 pip install -e "../core"        # agent-core
 pip install -e "."                 # assistant itself
+```
+
+### Original Pi Zero (ARMv6)
+
+Skip `agent-memory`; the assistant then uses LiteMemory (keyword search, standard
+library only). `agent-core` lists `agent-memory` as a dependency, so install
+without dependencies:
+
+```bash
+pip install pyyaml
+pip install --no-deps -e ../tools -e ../mind -e ../patterns -e ../core -e .
+```
+
+LiteMemory has its own table and can't see a full database's memories. To move an
+existing agent over, convert its memory database first, then point `db:` at the
+new file (and set `memory_backend: lite`):
+
+```bash
+python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 ```
 
 ## Key YAML config options
@@ -306,5 +326,5 @@ sandbox:
   Fix: `sudo apt install libffi-dev && asdf install python <version>`.
 
 - **ChromaDB/HDBSCAN on ARM (Pi Zero)**: these packages compile native extensions
-  and are painful to build on ARMv6 / 512 MB RAM. Run the assistant without
-  `--db` to avoid them entirely — all other features work fine.
+  and are painful to build on ARMv6 / 512 MB RAM. Use LiteMemory instead — see
+  "Original Pi Zero" above.

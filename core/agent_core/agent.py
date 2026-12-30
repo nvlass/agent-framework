@@ -18,6 +18,7 @@ from agent_core.config import AgentConfig
 from agent_core.llm import ChatLLMInterface
 from agent_core.prompt import PromptAssembler
 from agent_core.reasoner import LLMReasoner
+from agent_core.spawn import spawn_outcome
 from agent_core.soul import Soul, SoulManager
 from agent_core.spawn import SpawnRegistry
 
@@ -240,7 +241,7 @@ class AgentInstance:
         logger.info("Spawning child %r for task: %s", role_name, task[:80])
         result = child.run(task)
         logger.info("Child %r done: success=%s summary=%r", role_name, result.success, result.summary)
-        return result.summary or ("done" if result.success else "failed")
+        return spawn_outcome(result)
 
     def _build_child_registry(self, spawn_role, allow_tools: list[str] | None) -> ToolRegistry:
         """Build a ToolRegistry for the child containing only allowed tools."""

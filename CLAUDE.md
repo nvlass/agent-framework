@@ -366,7 +366,7 @@ Use **event-based communication with shared context**:
 ---
 
 ### 5. agent-core (Phase 1 + Multi-agent Complete)
-**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 255 tests.
+**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 262 tests.
 Backends: llama.cpp, Fireworks, Anthropic, xAI/any OpenAI-compatible API
 **Location:** `./core/`
 
@@ -718,7 +718,7 @@ agents/
 
 ### Running the tests
 
-Each package is tested from its own directory (921 tests in total):
+Each package is tested from its own directory (928 tests in total):
 
 ```bash
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
@@ -746,9 +746,7 @@ The other packages need only pytest and their framework dependencies.
 3. Introspection → agent-memory's `Reflector`; exploration/exploitation gating (agent-mind)
 4. Goal-oriented pattern, pattern selection, combinators, graph engine (agent-patterns)
 5. Agent state save/restore and clone; role discovery; blackboard (agent-core)
-6. agent-core's `LLMReasoner` (used by spawned agents) still shows each step only
-   tool names and results; the assistant's work cycle now keeps the conversation
-7. `agent-eval` — not started
+6. `agent-eval` — not started
 
 ---
 

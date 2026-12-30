@@ -24,6 +24,8 @@ from agent_patterns.react import ReactLoop, ReasonerInterface, ReasoningResult
 from agent_tools.core.executor import ToolExecutor
 from agent_tools.core.registry import ToolRegistry
 
+from agent_core.run_conversation import RunConversation, check_not_cut_off
+
 from assistant.config import TYPE_TAGS
 from assistant.conversation import _call_llm_raw
 from assistant.curiosity import _parse_interests
@@ -76,52 +78,33 @@ class LLMReasoner(ReasonerInterface):
             self._system += f"\n\n{guidance}"
         if wakeup:
             self._system += f"\n\n{wakeup}"
-        self._observations: list[str] | None = None  # the current run's list
-        self._seen = 0  # how many of them are already in the conversation
-        self._messages: list[dict] = []
+        self._run = RunConversation()
 
-    def _begin(self, goal, observations: list[str]) -> None:
+    def _opening(self, goal, observations: list[str]) -> list[dict]:
         earlier = ""
         if observations:
             lines = "\n".join(f"{i}. {o}" for i, o in enumerate(observations, 1))
             earlier = f"What is known so far:\n{lines}\n\n"
-        self._observations = observations
-        self._seen = len(observations)
-        self._messages = [
+        return [
             {"role": "system", "content": self._system},
             {"role": "user", "content": _REASONER_USER.format(
                 goal=goal.description, observations=earlier)},
         ]
 
-    def _add_results(self, observations: list[str]) -> None:
-        """Answer the pending tool call with whatever was observed since."""
-        new = "\n".join(observations[self._seen:]) or "(no result recorded)"
-        self._seen = len(observations)
-        call = self._messages[-1]["tool_calls"][0]
-        self._messages.append({
-            "role": "tool",
-            "tool_call_id": call["id"],
-            "name": call["function"]["name"],
-            "content": new,
-        })
-
     def _prompt(self) -> list[dict]:
+        messages = self._run.messages
         view = self._workspace.render() if self._workspace is not None else ""
         if not view:
-            return list(self._messages)
+            return list(messages)
         # On the last message, and not stored: the view changes between steps,
         # and anything following a change misses the provider's prompt cache.
-        last = self._messages[-1]
-        return [*self._messages[:-1],
-                {**last, "content": f"{last['content']}\n\n{view}"}]
+        last = messages[-1]
+        return [*messages[:-1], {**last, "content": f"{last['content']}\n\n{view}"}]
 
     def reason(self, goal, observations: list[str],
                available_tools: list[dict]) -> ReasoningResult:
-        # Each run has its own observations list, so a different list is a new run.
-        if observations is not self._observations or "tool_calls" not in self._messages[-1]:
-            self._begin(goal, observations)
-        else:
-            self._add_results(observations)
+        self._run.update(goal, observations,
+                         lambda: self._opening(goal, observations))
         response = _call_llm_raw(
             self._llm, self._prompt(),
             max_tokens=self._max_tokens,
@@ -131,36 +114,11 @@ class LLMReasoner(ReasonerInterface):
         choice = response["choices"][0]
         msg = choice["message"]
         thought = (msg.get("content") or "").strip()
-        tool_calls = msg.get("tool_calls") or []
-        if tool_calls:
-            fn = tool_calls[0].get("function", {})
-            name = fn.get("name", "")
-            args = fn.get("arguments") or {}
-            if isinstance(args, str):
-                try:
-                    args = json.loads(args) if args.strip() else {}
-                except json.JSONDecodeError:
-                    log.warning("Unparseable tool args for %s: %.200s", name, args)
-                    args = {}
-            # Only the first call is run, so only that one is recorded, with the
-            # arguments actually used: providers reject malformed JSON here.
-            turn = {
-                "role": "assistant",
-                "content": thought or None,
-                "tool_calls": [{
-                    "id": tool_calls[0].get("id") or f"call_{len(self._messages)}",
-                    "type": "function",
-                    "function": {"name": name, "arguments": json.dumps(args)},
-                }],
-            }
-            if msg.get("reasoning_content"):
-                turn["reasoning_content"] = msg["reasoning_content"]
-            self._messages.append(turn)
+        if msg.get("tool_calls"):
+            name, args = self._run.record_tool_call(msg)
             return ReasoningResult(thought=thought, action=name, action_args=args)
-        self._observations = None
-        if not thought and choice.get("finish_reason") == "length":
-            raise RuntimeError("The model used its whole output limit on reasoning "
-                               "and never reached an action or answer")
+        self._run.end()
+        check_not_cut_off(choice)
         return ReasoningResult(thought=thought,
                                answer=thought or "(no output)")
 

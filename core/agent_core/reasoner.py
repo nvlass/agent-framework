@@ -9,6 +9,7 @@ from agent_patterns.react import ReasonerInterface, ReasoningResult
 
 from agent_core.llm import ChatLLMInterface, ChatResponse
 from agent_core.prompt import PromptAssembler
+from agent_core.run_conversation import RunConversation, check_not_cut_off
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +17,9 @@ logger = logging.getLogger(__name__)
 class LLMReasoner(ReasonerInterface):
     """Bridges ChatLLMInterface to ReasonerInterface.
 
-    Calls assembler.build() -> llm.chat() -> _parse() each turn.
+    With a backend that has call_raw() (all the real ones), a run is kept as a
+    conversation, including the model's reasoning. Otherwise each turn is
+    assembler.build() -> llm.chat() -> _parse().
     """
 
     def __init__(
@@ -28,6 +31,7 @@ class LLMReasoner(ReasonerInterface):
         self._llm = llm
         self._assembler = assembler or PromptAssembler()
         self._soul = soul
+        self._run = RunConversation()
 
     def reason(
         self,
@@ -41,6 +45,9 @@ class LLMReasoner(ReasonerInterface):
         function calling. If the response contains tool_calls, uses those
         directly (bypassing text parsing). Falls back to _parse() otherwise.
         """
+        if callable(getattr(self._llm, "call_raw", None)):
+            return self._reason_in_conversation(goal, observations, available_tools)
+
         native_tools = available_tools if available_tools else None
         messages = self._assembler.build(
             goal=goal.description,
@@ -82,6 +89,45 @@ class LLMReasoner(ReasonerInterface):
             logger.info("Reasoner produced answer: %.80s", result.answer)
         elif result.action:
             logger.info("Reasoner produced action: %s", result.action)
+        return result
+
+    def _reason_in_conversation(
+        self, goal: Goal, observations: list[str], available_tools: list[dict],
+    ) -> ReasoningResult:
+        def opening() -> list[dict]:
+            built = self._assembler.build(
+                goal=goal.description,
+                observations=observations,
+                tool_schemas=available_tools,
+                soul=self._soul,
+                native_tools=bool(available_tools),
+            )
+            return [{"role": m.role, "content": m.content} for m in built]
+
+        self._run.update(goal, observations, opening)
+        try:
+            response = self._llm.call_raw(list(self._run.messages),
+                                          tools=available_tools or None)
+        except Exception as e:
+            logger.error("LLM call failed: %s: %s", type(e).__name__, e)
+            return ReasoningResult(thought=f"LLM error: {e}")
+
+        choice = response["choices"][0]
+        message = choice["message"]
+        content = (message.get("content") or "").strip()
+        if message.get("tool_calls"):
+            name, args = self._run.record_tool_call(message)
+            logger.info("Native tool call: %s", name)
+            return ReasoningResult(thought=content or f"Calling {name}",
+                                   action=name, action_args=args)
+
+        check_not_cut_off(choice)
+        result = self._parse(content)
+        if result.action:
+            logger.info("Reasoner produced action: %s", result.action)
+            self._run.record_text_action(message)
+        else:
+            self._run.end()
         return result
 
     @staticmethod

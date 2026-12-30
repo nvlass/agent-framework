@@ -439,6 +439,13 @@ def build_mail_sender(cfg: dict):
     )
 
 
+def _make_task_llm(model_id: str, cfg: dict):
+    """An LLM for one task or spawn role, with the config's general limits."""
+    return _make_llm(
+        model_id, max_tokens=int(cfg.get("max_output_tokens") or 8192),
+        timeout=cfg.get("request_timeout"), reasoning_effort=cfg.get("reasoning_effort"))
+
+
 def build_spawn_registry(cfg: dict, config_dir: "Path | None" = None):
     """Build a SpawnRegistry from the ``spawn_roles:`` YAML section.
 
@@ -456,7 +463,7 @@ def build_spawn_registry(cfg: dict, config_dir: "Path | None" = None):
     return SpawnRegistry.from_config(
         spawn_cfg,
         soul_base_dir=config_dir,
-        make_llm_fn=_make_llm,
+        make_llm_fn=lambda model_id: _make_task_llm(model_id, cfg),
     )
 
 
@@ -475,9 +482,7 @@ def build_router(cfg: dict, default_llm) -> ModelRouter:
         if task not in ModelRouter.TASKS:
             print(f"Warning: unknown model routing task '{task}' — ignored.", file=sys.stderr)
             continue
-        overrides[task] = _make_llm(
-            str(model_id), max_tokens=int(cfg.get("max_output_tokens") or 8192),
-            timeout=cfg.get("request_timeout"), reasoning_effort=cfg.get("reasoning_effort"))
+        overrides[task] = _make_task_llm(str(model_id), cfg)
 
     return ModelRouter(default_llm, overrides)
 

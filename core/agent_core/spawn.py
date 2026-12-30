@@ -42,6 +42,16 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+def spawn_outcome(result) -> str:
+    """What the parent is told about a finished child (a PatternResult)."""
+    if result.success:
+        return result.summary or "done"
+    reason = f"The sub-agent stopped without an answer after {result.iterations} step(s)"
+    if result.reflection_triggered:
+        reason += f" ({result.reflection_triggered.reason})"
+    return f"{reason}. {result.summary}".strip()
+
+
 @dataclass
 class SpawnRole:
     """Configuration for a spawnable child agent role.

@@ -1119,6 +1119,7 @@ def build_assistant_tools(
     # ------------------------------------------------------------------
     if spawn_registry and _on("spawn"):
         from agent_core.agent import AgentRole, AgentInstance
+        from agent_core.spawn import spawn_outcome
 
         names_str = ", ".join(spawn_registry.names())
 
@@ -1139,7 +1140,7 @@ def build_assistant_tools(
             child_role = AgentRole(name=role_cfg.name, soul=role_cfg.soul)
             child = AgentInstance(child_role, child_llm, registry=child_reg)
             result = child.run(task)
-            return result.summary or ("done" if result.success else "failed")
+            return spawn_outcome(result)
 
         registry.register(ToolDefinition(
             name="spawn_agent",

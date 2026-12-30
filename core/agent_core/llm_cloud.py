@@ -61,6 +61,7 @@ def _parse_sse_stream(resp) -> dict:
     response, so callers can parse it identically.
     """
     content_parts: list[str] = []
+    reasoning_parts: list[str] = []
     # tool_calls_map: index → {id, name, arguments fragments}
     tool_calls_acc: dict[int, dict] = {}
     usage: dict = {}
@@ -92,6 +93,8 @@ def _parse_sse_stream(resp) -> dict:
         # Text content
         if delta.get("content"):
             content_parts.append(delta["content"])
+        if delta.get("reasoning_content"):
+            reasoning_parts.append(delta["reasoning_content"])
 
         # Tool call fragments
         for tc_delta in delta.get("tool_calls") or []:
@@ -112,14 +115,15 @@ def _parse_sse_stream(resp) -> dict:
         {"id": v["id"], "type": "function", "function": {"name": v["name"], "arguments": v["arguments"]}}
         for _, v in sorted(tool_calls_acc.items())
     ]
+    message: dict = {
+        "content": "".join(content_parts) or None,
+        "tool_calls": tool_calls_out or None,
+    }
+    if reasoning_parts:
+        message["reasoning_content"] = "".join(reasoning_parts)
     return {
         "model": model,
-        "choices": [{
-            "message": {
-                "content": "".join(content_parts) or None,
-                "tool_calls": tool_calls_out or None,
-            }
-        }],
+        "choices": [{"message": message}],
         "usage": usage,
     }
 

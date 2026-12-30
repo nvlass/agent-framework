@@ -117,6 +117,10 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
   usually enough: `curiosity_interval: 0`, and `work_cycle.interval: 21600` for
   four cycles a day.
 
+- A model's reasoning is sent back to it between tool calls, as reasoning models
+  expect, and dropped from the chat history at your next message. DeepSeek's own
+  API (not Fireworks) asks for it in every later request, so it may reject that.
+
 ## Waking up
 
 After `wake_after_hours` or more switched off, the agent is told how long it was

@@ -51,15 +51,18 @@ Rules:
 _REASONER_USER = """\
 GOAL: {goal}
 
-{observations}
-Decide your next step: call one tool, or give your final summary if done."""
+{observations}Decide your next step: call one tool, or give your final summary if done."""
 
 
 class LLMReasoner(ReasonerInterface):
-    """ReasonerInterface backed by a chat LLM with native function calling."""
+    """ReasonerInterface backed by a chat LLM with native function calling.
+
+    Keeps the run as a real conversation: each step sees its earlier reasoning,
+    the calls it made with their arguments, and the results.
+    """
 
     def __init__(self, llm, soul_text: str = "", temperature: float = 0.4,
-                 max_tokens: int = 2048, workspace=None, wakeup: str = "") -> None:
+                 max_tokens: int = 0, workspace=None, wakeup: str = "") -> None:
         self._llm = llm
         self._temperature = temperature
         self._max_tokens = max_tokens
@@ -70,48 +73,91 @@ class LLMReasoner(ReasonerInterface):
         ).strip()
         if wakeup:
             self._system += f"\n\n{wakeup}"
+        self._observations: list[str] | None = None  # the current run's list
+        self._seen = 0  # how many of them are already in the conversation
+        self._messages: list[dict] = []
+
+    def _begin(self, goal, observations: list[str]) -> None:
+        earlier = ""
+        if observations:
+            lines = "\n".join(f"{i}. {o}" for i, o in enumerate(observations, 1))
+            earlier = f"What is known so far:\n{lines}\n\n"
+        self._observations = observations
+        self._seen = len(observations)
+        self._messages = [
+            {"role": "system", "content": self._system},
+            {"role": "user", "content": _REASONER_USER.format(
+                goal=goal.description, observations=earlier)},
+        ]
+
+    def _add_results(self, observations: list[str]) -> None:
+        """Answer the pending tool call with whatever was observed since."""
+        new = "\n".join(observations[self._seen:]) or "(no result recorded)"
+        self._seen = len(observations)
+        call = self._messages[-1]["tool_calls"][0]
+        self._messages.append({
+            "role": "tool",
+            "tool_call_id": call["id"],
+            "name": call["function"]["name"],
+            "content": new,
+        })
+
+    def _prompt(self) -> list[dict]:
+        view = self._workspace.render() if self._workspace is not None else ""
+        if not view:
+            return list(self._messages)
+        # On the last message, and not stored: the view changes between steps,
+        # and anything following a change misses the provider's prompt cache.
+        last = self._messages[-1]
+        return [*self._messages[:-1],
+                {**last, "content": f"{last['content']}\n\n{view}"}]
 
     def reason(self, goal, observations: list[str],
                available_tools: list[dict]) -> ReasoningResult:
-        if observations:
-            obs_lines = "\n".join(
-                f"{i}. {o}" for i, o in enumerate(observations, 1)
-            )
-            obs_block = f"Steps taken so far (tool: result):\n{obs_lines}\n"
+        # Each run has its own observations list, so a different list is a new run.
+        if observations is not self._observations or "tool_calls" not in self._messages[-1]:
+            self._begin(goal, observations)
         else:
-            obs_block = "No steps taken yet.\n"
-        user = _REASONER_USER.format(goal=goal.description, observations=obs_block)
-        if self._workspace is not None:
-            ws = self._workspace.render()
-            if ws:
-                # After the observations: it changes between steps, and anything
-                # following a change misses the provider's prompt cache.
-                user = f"{user}\n\n{ws}"
-        messages = [
-            {"role": "system", "content": self._system},
-            {"role": "user", "content": user},
-        ]
+            self._add_results(observations)
         response = _call_llm_raw(
-            self._llm, messages,
+            self._llm, self._prompt(),
             max_tokens=self._max_tokens,
             temperature=self._temperature,
             tools=available_tools or None,
         )
-        msg = response["choices"][0]["message"]
+        choice = response["choices"][0]
+        msg = choice["message"]
         thought = (msg.get("content") or "").strip()
         tool_calls = msg.get("tool_calls") or []
         if tool_calls:
             fn = tool_calls[0].get("function", {})
+            name = fn.get("name", "")
             args = fn.get("arguments") or {}
             if isinstance(args, str):
                 try:
                     args = json.loads(args) if args.strip() else {}
                 except json.JSONDecodeError:
-                    log.warning("Unparseable tool args for %s: %.200s",
-                                fn.get("name"), args)
+                    log.warning("Unparseable tool args for %s: %.200s", name, args)
                     args = {}
-            return ReasoningResult(thought=thought, action=fn.get("name", ""),
-                                   action_args=args)
+            # Only the first call is run, so only that one is recorded, with the
+            # arguments actually used: providers reject malformed JSON here.
+            turn = {
+                "role": "assistant",
+                "content": thought or None,
+                "tool_calls": [{
+                    "id": tool_calls[0].get("id") or f"call_{len(self._messages)}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(args)},
+                }],
+            }
+            if msg.get("reasoning_content"):
+                turn["reasoning_content"] = msg["reasoning_content"]
+            self._messages.append(turn)
+            return ReasoningResult(thought=thought, action=name, action_args=args)
+        self._observations = None
+        if not thought and choice.get("finish_reason") == "length":
+            raise RuntimeError("The model used its whole output limit on reasoning "
+                               "and never reached an action or answer")
         return ReasoningResult(thought=thought,
                                answer=thought or "(no output)")
 

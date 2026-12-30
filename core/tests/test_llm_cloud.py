@@ -784,3 +784,16 @@ class TestFireworksLLM:
             with patch("urllib.request.urlopen", return_value=_sse_resp(_sse_text("ok"))):
                 llm.chat([ChatMessage(role="user", content="hi")])
         assert not slept
+
+
+def test_stream_keeps_reasoning():
+    from agent_core.llm_cloud import _parse_sse_stream
+    lines = [
+        b'data: {"choices":[{"delta":{"reasoning_content":"first "}}]}\n',
+        b'data: {"choices":[{"delta":{"reasoning_content":"then"}}]}\n',
+        b'data: {"choices":[{"delta":{"content":"answer"}}]}\n',
+        b'data: [DONE]\n',
+    ]
+    message = _parse_sse_stream(lines)["choices"][0]["message"]
+    assert message["reasoning_content"] == "first then"
+    assert message["content"] == "answer"

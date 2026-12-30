@@ -588,7 +588,8 @@ def main():
                 tool_calls = msg.get("tool_calls") or []
 
                 # Record the assistant turn (with tool_calls if present)
-                buffer.add_assistant(content or None, tool_calls or None)
+                buffer.add_assistant(content or None, tool_calls or None,
+                                     reasoning=msg.get("reasoning_content"))
 
                 # Surface assistant text whenever present — even alongside tool
                 # calls. A model may emit its final answer in the SAME message as

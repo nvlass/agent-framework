@@ -62,6 +62,10 @@ class ConversationBuffer:
     # --- message building ---------------------------------------------------
 
     def add_user(self, content: str) -> None:
+        # Reasoning matters while a task is in progress; once the user moves on
+        # it is only bulk, and would trigger compaction early.
+        for m in self._messages:
+            m.pop("reasoning_content", None)
         self._messages.append({
             "role": "user",
             "content": content,
@@ -72,8 +76,17 @@ class ConversationBuffer:
         self,
         content: Optional[str],
         tool_calls: Optional[list[dict]] = None,
+        reasoning: Optional[str] = None,
     ) -> None:
+        """Record an assistant turn.
+
+        Pass the model's ``reasoning_content`` as ``reasoning``: it is sent back
+        during tool use, so the model doesn't have to work out its plan again
+        after every call.
+        """
         msg: dict = {"role": "assistant", "content": content}
+        if reasoning:
+            msg["reasoning_content"] = reasoning
         if tool_calls:
             msg["tool_calls"] = tool_calls
         self._messages.append(msg)

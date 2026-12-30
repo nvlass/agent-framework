@@ -728,7 +728,8 @@ class AssistantApp(App):
                     content = (msg.get("content") or "").strip()
                     tool_calls = msg.get("tool_calls") or []
 
-                    buffer.add_assistant(content or None, tool_calls or None)
+                    buffer.add_assistant(content or None, tool_calls or None,
+                                         reasoning=msg.get("reasoning_content"))
 
                     # Surface assistant text whenever present — even alongside
                     # tool calls (e.g. a final answer emitted in the same message

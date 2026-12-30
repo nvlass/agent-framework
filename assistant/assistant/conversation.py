@@ -32,7 +32,7 @@ Conversation so far:
 {history}
 
 Produce a JSON object with exactly these two fields:
-- "summary": A concise narrative (3-5 sentences) covering what was discussed,
+- "summary": A narrative ({length}) covering what was discussed,
   decided, and what context the assistant needs going forward.
 - "facts": A list of specific facts, decisions, preferences, or action items
   that must not be lost. Be concrete — vague entries are useless.
@@ -56,6 +56,7 @@ class ConversationBuffer:
     _memory_index: str = ""  # tag cloud: what the agent has memories about
     _compact_requested: bool = False  # agent asked to compact; runs at turn end
     _handoff: str = ""  # continuity note from the previous session (texture)
+    _guidance: str = ""  # how much effort to spend (see effort: in the config)
     _wakeup: str = ""  # briefing after a long time switched off
     _workspace: str = ""  # Meta-Mind: what the agent's other contexts are doing
 
@@ -129,6 +130,9 @@ class ConversationBuffer:
         """
         self._handoff = note or ""
 
+    def set_guidance(self, text: str) -> None:
+        self._guidance = text or ""
+
     def set_wakeup(self, text: str) -> None:
         """Seed the briefing on how long the agent was off (see wakeup.py)."""
         self._wakeup = text or ""
@@ -177,6 +181,8 @@ class ConversationBuffer:
         view go on the latest user message rather than in the system prompt.
         """
         system_content = system
+        if self._guidance:
+            system_content += f"\n\n{self._guidance}"
         if self._handoff:
             system_content += (
                 f"\n\n[Continuing from where you left off last session (texture, "
@@ -287,14 +293,18 @@ class ConversationBuffer:
             if m.get("content")
         )
 
+        long = len(history_text) > 60_000
         compact_messages = [
             {"role": "system", "content": COMPACT_SYSTEM},
-            {"role": "user", "content": COMPACT_USER.format(history=history_text)},
+            {"role": "user", "content": COMPACT_USER.format(
+                history=history_text,
+                length="several detailed paragraphs" if long else "concise, 3-5 sentences")},
         ]
 
         # 2048: at 1024 long histories truncate mid-JSON, breaking the parse
         # (same failure the news agent hit — its fix never landed here)
-        response = _call_llm_raw(llm, compact_messages, max_tokens=2048, temperature=0.2)
+        response = _call_llm_raw(llm, compact_messages,
+                                 max_tokens=8192 if long else 2048, temperature=0.2)
         from assistant.config import strip_channel_markup
         raw = strip_channel_markup(
             (response["choices"][0]["message"].get("content") or "").strip())
@@ -362,17 +372,20 @@ def _call_llm_raw(
     Returns a normalized response dict: {"choices": [{"message": {...}}], ...}
     """
     kwargs = {"temperature": temperature, "tools": tools}
-    if max_tokens and getattr(llm, "supports_reasoning_effort", False) is True:
-        try:
+    supported = getattr(llm, "supports_reasoning_effort", False) is True
+    try:
+        if max_tokens and supported:
             response = llm.call_raw(messages, max_tokens=max_tokens + _REASONING_ROOM,
                                     reasoning_effort="low", **kwargs)
-        except RuntimeError as exc:
-            if "reasoning" not in str(exc).lower():
-                raise
-            logger.info("Model rejects reasoning_effort (%s); not sending it again", exc)
-            llm.supports_reasoning_effort = False
+        else:
             response = llm.call_raw(messages, max_tokens=max_tokens, **kwargs)
-    else:
+    except RuntimeError as exc:
+        if not supported or "reasoning" not in str(exc).lower():
+            raise
+        logger.warning("Model rejects this reasoning effort (%s); using its default "
+                       "from now on", exc)
+        llm.supports_reasoning_effort = False
+        llm.reasoning_effort = None
         response = llm.call_raw(messages, max_tokens=max_tokens, **kwargs)
 
     choice = (response.get("choices") or [{}])[0]

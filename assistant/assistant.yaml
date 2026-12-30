@@ -61,8 +61,18 @@ data_db: assistant_data.db
 # Context
 # ---------------------------------------------------------------------------
 
-# Auto-compact conversation when it exceeds this many characters.
-max_chars: 32000
+# How much to spend on doing a good job: low, medium, high or ultra. Sets history
+# size, reply length, steps per work cycle, reading limits, reasoning and timeout
+# together; see SETUP.md for the values. high and ultra need a model with a very
+# large context window, e.g. DeepSeek V4.1. Unset: small limits, normal reasoning.
+# effort: high
+
+# Any of these overrides the level. Leave them out to use its values.
+# max_chars: 32000             # compact the conversation above this many characters
+# max_output_tokens: 8192      # longest single reply, reasoning included
+# read_chars: 12000            # most text one page or file read returns
+# soul_chars: 2000             # how much of the soul a work cycle sees
+# reasoning_effort: max        # Fireworks only: low, medium, high, xhigh, max, none
 
 # Meta-Mind — a shared "global workspace" so the agent's conversational self and
 # its autonomous work-cycle self aren't blind to each other (cures the split

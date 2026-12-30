@@ -53,6 +53,7 @@ from assistant.config import (
     fmt_args as _fmt_args,
     format_tag_cloud as _format_tag_cloud,
     load_config as _load_config,
+    effort_guidance as _effort_guidance,
     provider_for as _provider_for,
     resolve as _resolve,
 )
@@ -220,8 +221,9 @@ def main():
 
     soul_manager = SoulManager(soul_arg=soul_path, data_db=data_db_path)
     soul, soul_source = soul_manager.load()
-    llm = _make_llm(model, max_tokens=8192, min_request_interval=1.0,
-                    sampling=cfg.get("sampling"), timeout=cfg.get("request_timeout"))
+    llm = _make_llm(model, max_tokens=int(cfg.get("max_output_tokens") or 8192), min_request_interval=1.0,
+                    sampling=cfg.get("sampling"), timeout=cfg.get("request_timeout"),
+                    reasoning_effort=cfg.get("reasoning_effort"))
     if not llm.is_available():
         _provider, _env = _provider_for(model)
         if _env is None:  # local server: availability is a health check, not a key
@@ -251,6 +253,7 @@ def main():
     wake_after = float(cfg.get("wake_after_hours", 6))
     task_scheduler = TaskScheduler(data_db, prompt_queue, wake_after_hours=wake_after)
     buffer = ConversationBuffer(max_chars=max_chars)
+    buffer.set_guidance(_effort_guidance(cfg))
     if memory:
         tag_cloud = _format_tag_cloud(memory)
         if tag_cloud:
@@ -279,7 +282,7 @@ def main():
     conversation_bus = _build_conversation_bus(cfg, config_dir=config_dir)
     mail_sender = _build_mail_sender(cfg)
     work_dir_str = cfg.get("work_dir")
-    file_tools = FileTools(Path(work_dir_str)) if work_dir_str else None
+    file_tools = FileTools(Path(work_dir_str), int(cfg.get("read_chars") or 20_000)) if work_dir_str else None
     registry = build_assistant_tools(buffer, llm, memory, todo_db, journal,
                                      task_scheduler=task_scheduler,
                                      research_agenda=research_agenda,
@@ -293,7 +296,8 @@ def main():
                                      mail_sender=mail_sender,
                                      digest_llm=router.for_task("compaction"),
                                      enabled=cfg.get("tools"),
-                                     sandbox_cfg=cfg.get("sandbox"))
+                                     sandbox_cfg=cfg.get("sandbox"),
+                                     read_chars=int(cfg.get("read_chars") or 12_000))
     executor = ToolExecutor(registry, permission_checker=lambda _: True)
     tool_schemas = registry.to_schemas()  # OpenAI function-calling format
 
@@ -363,6 +367,8 @@ def main():
             tick_seconds=float(wc_cfg.get("tick_seconds", 5.0)),
             workspace=workspace,
             wakeup=wakeup or "",
+            guidance=_effort_guidance(cfg),
+            soul_chars=int(cfg.get("soul_chars") or 2000),
             on_cycle=lambda source, outcome, summary: (
                 buffer.add_background_note(
                     f"[Work cycle/{source}] {outcome}: {summary[:400]}"),

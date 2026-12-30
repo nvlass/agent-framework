@@ -54,6 +54,13 @@ def test_model_without_reasoning_effort_falls_back_once():
         _call_llm_raw(FakeLLM(RuntimeError("API error 500")), [], max_tokens=200)
 
 
+def test_rejected_default_effort_is_dropped_for_the_main_conversation():
+    llm = FakeLLM(RuntimeError("API error 400: Invalid reasoning effort: max"))
+    llm.reasoning_effort = "max"
+    assert _call_llm_raw(llm, []) == OK
+    assert llm.reasoning_effort is None
+
+
 def test_cut_off_reply_is_logged(caplog):
     llm = FakeLLM({"choices": [{"message": {"content": None}, "finish_reason": "length"}]})
     with caplog.at_level(logging.WARNING):

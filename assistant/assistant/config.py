@@ -27,7 +27,72 @@ def load_config(config_path: str | None) -> dict:
         print(f"Error: config file not found: {config_path}", file=sys.stderr)
         sys.exit(1)
     with path.open() as f:
-        return yaml.safe_load(f) or {}
+        return apply_effort(yaml.safe_load(f) or {})
+
+
+# What each `effort:` level sets. "low" is what you get without the setting, plus
+# low reasoning. Sizes are in characters (about 4 per token); "high" and "ultra"
+# need a model with a very large context window, such as DeepSeek V4.1 (1M tokens).
+EFFORT_LEVELS = {
+    #                     low      medium   high     ultra
+    "max_chars":         (32_000,  120_000, 600_000, 1_500_000),
+    "max_output_tokens": (8_192,   16_384,  32_768,  65_536),
+    "max_iterations":    (8,       15,      25,      40),
+    "read_chars":        (12_000,  30_000,  60_000,  100_000),
+    "soul_chars":        (2_000,   10_000,  50_000,  50_000),
+    "request_timeout":   (120,     300,     600,     900),
+    "reasoning_effort":  ("low",   None,    None,    "max"),  # None: model's default
+}
+_LEVELS = ("low", "medium", "high", "ultra")
+
+
+def apply_effort(cfg: dict) -> dict:
+    """Fill in the limits for the chosen ``effort:`` level.
+
+    Settings written in the config win over the level. They are printed, because
+    one left over from a copied config could otherwise cancel it unnoticed.
+    """
+    level = cfg.get("effort")
+    if level is None:
+        return cfg
+    level = str(level).strip().lower()
+    if level not in _LEVELS:
+        print(f"Error: effort must be one of {', '.join(_LEVELS)} (got '{level}').",
+              file=sys.stderr)
+        sys.exit(1)
+    if str(cfg.get("model", "")).startswith("llamacpp"):
+        print("Warning: effort is for cloud models; ignored for a local llama-server.",
+              file=sys.stderr)
+        return {k: v for k, v in cfg.items() if k != "effort"}
+
+    values = {key: row[_LEVELS.index(level)] for key, row in EFFORT_LEVELS.items()}
+    steps = values.pop("max_iterations")
+    out = {**{k: v for k, v in values.items() if v is not None}, **cfg, "effort": level}
+    kept = [f"{k}: {cfg[k]}" for k, v in values.items() if k in cfg and cfg[k] != v]
+    if cfg.get("work_cycle"):
+        out["work_cycle"] = {"max_iterations": steps, **cfg["work_cycle"]}
+        own = cfg["work_cycle"].get("max_iterations")
+        if own not in (None, steps):
+            kept.append(f"work_cycle.max_iterations: {own}")
+    if kept:
+        print(f"Note: effort is '{level}', but your config sets {', '.join(kept)}. "
+              "Remove those lines to use the level's values.", file=sys.stderr)
+    return out
+
+
+def effort_guidance(cfg: dict) -> str:
+    """System prompt note telling the agent it has room to work thoroughly."""
+    if cfg.get("effort") not in ("high", "ultra"):
+        return ""
+    text = ("[You have plenty of room to work, so do your best rather than the minimum. "
+            "Read sources in full when they matter, check important claims, try another "
+            "approach when one fails, and finish what you start. Thorough doesn't mean "
+            "wordy: keep answers as short as they can usefully be.")
+    steps = (cfg.get("work_cycle") or {}).get("max_iterations")
+    if steps:
+        text += (f" An autonomous work session has up to {steps} steps; leave a note on "
+                 "the todo if you can't finish in one.")
+    return text + "]"
 
 
 def resolve(cli_val, cfg: dict, key: str, default):
@@ -179,7 +244,8 @@ def provider_for(model_id: str) -> tuple[str, str]:
 
 
 def _make_llm(model_id: str, max_tokens: int = 8192, min_request_interval: float = 1.0,
-              sampling: dict | None = None, timeout: int | None = None):
+              sampling: dict | None = None, timeout: int | None = None,
+              reasoning_effort: str | None = None):
     """Instantiate the right LLM class from a model ID string.
 
     Dispatch rules (checked in order):
@@ -222,7 +288,8 @@ def _make_llm(model_id: str, max_tokens: int = 8192, min_request_interval: float
             **cloud_to,
         )
     return FireworksLLM(model=model_id, max_tokens=max_tokens, **cloud_to,
-                        min_request_interval=min_request_interval)
+                        min_request_interval=min_request_interval,
+                        reasoning_effort=reasoning_effort)
 
 
 def build_mailbox(cfg: dict, config_dir: "Path | None" = None):
@@ -408,7 +475,9 @@ def build_router(cfg: dict, default_llm) -> ModelRouter:
         if task not in ModelRouter.TASKS:
             print(f"Warning: unknown model routing task '{task}' — ignored.", file=sys.stderr)
             continue
-        overrides[task] = _make_llm(str(model_id))
+        overrides[task] = _make_llm(
+            str(model_id), max_tokens=int(cfg.get("max_output_tokens") or 8192),
+            timeout=cfg.get("request_timeout"), reasoning_effort=cfg.get("reasoning_effort"))
 
     return ModelRouter(default_llm, overrides)
 

@@ -65,6 +65,7 @@ def build_assistant_tools(
     digest_llm=None,
     enabled: dict | None = None,
     sandbox_cfg: dict | None = None,
+    read_chars: int = _FETCH_MAX_CHARS,
 ) -> ToolRegistry:
     """Build the tool registry for the personal assistant.
 
@@ -177,13 +178,14 @@ def build_assistant_tools(
             returns="string",
             permission=PermissionLevel.READ,
             timeout_seconds=30,
-            execute=_fetch_readable,
+            execute=lambda url: _fetch_readable(url, read_chars),
         ))
       except ImportError:
         pass  # html2text not installed — tool simply absent
 
     if _on("digest"):
         _digest_llm = digest_llm or llm
+        digest_chars = read_chars if read_chars > _FETCH_MAX_CHARS else _DIGEST_CHUNK_CHARS
         registry.register(ToolDefinition(
             name="digest",
             description=(
@@ -212,7 +214,7 @@ def build_assistant_tools(
             returns="string",
             permission=PermissionLevel.READ,
             timeout_seconds=120,
-            execute=lambda source, focus: _digest(source, focus, _digest_llm),
+            execute=lambda source, focus: _digest(source, focus, _digest_llm, digest_chars),
         ))
 
     if _on("arxiv"):
@@ -1252,13 +1254,13 @@ def _fetch_full_text(url: str, _max_retries: int = 3) -> tuple[str | None, str |
     return h.handle(text_body), None
 
 
-def _fetch_readable(url: str) -> str:
+def _fetch_readable(url: str, max_chars: int = _FETCH_MAX_CHARS) -> str:
     text, err = _fetch_full_text(url)
     if err is not None:
         return err
-    if len(text) > _FETCH_MAX_CHARS:
-        cut = text.rfind("\n", 0, _FETCH_MAX_CHARS)
-        text = text[: cut if cut != -1 else _FETCH_MAX_CHARS] + "\n\n[... truncated ...]"
+    if len(text) > max_chars:
+        cut = text.rfind("\n", 0, max_chars)
+        text = text[: cut if cut != -1 else max_chars] + "\n\n[... truncated ...]"
     return text
 
 
@@ -1279,9 +1281,6 @@ def _extract_pdf_text(data: bytes) -> str:
     text = text.strip()
     if not text:
         return "PDF contained no extractable text (may be scanned/image-based)."
-    if len(text) > _FETCH_MAX_CHARS:
-        cut = text.rfind("\n", 0, _FETCH_MAX_CHARS)
-        text = text[: cut if cut != -1 else _FETCH_MAX_CHARS] + "\n\n[... truncated ...]"
     return text
 
 
@@ -1356,7 +1355,8 @@ def _digest_wrap(synthesis: str, origin: str) -> str:
     )
 
 
-def _map_reduce_digest(text: str, focus: str, llm, origin: str) -> str:
+def _map_reduce_digest(text: str, focus: str, llm, origin: str,
+                       chunk_chars: int = _DIGEST_CHUNK_CHARS) -> str:
     from assistant.conversation import _call_llm_raw
     from assistant.config import strip_channel_markup
 
@@ -1371,7 +1371,7 @@ def _map_reduce_digest(text: str, focus: str, llm, origin: str) -> str:
             (resp["choices"][0]["message"].get("content") or "").strip())
 
     # Small enough to fold in one pass.
-    if len(text) <= _DIGEST_CHUNK_CHARS:
+    if len(text) <= chunk_chars:
         try:
             out = _one(_DIGEST_SINGLE_SYS,
                        _DIGEST_SINGLE_USER.format(focus=focus, text=text), 700)
@@ -1383,7 +1383,7 @@ def _map_reduce_digest(text: str, focus: str, llm, origin: str) -> str:
         return _digest_wrap(out or "(no relevant content found)", origin)
 
     # Map: score each chunk against the focus, keep the relevant extracts.
-    chunks = _chunk_text(text, _DIGEST_CHUNK_CHARS)
+    chunks = _chunk_text(text, chunk_chars)
     dropped = 0
     if len(chunks) > _DIGEST_MAX_CHUNKS:
         dropped = len(chunks) - _DIGEST_MAX_CHUNKS
@@ -1418,7 +1418,7 @@ def _map_reduce_digest(text: str, focus: str, llm, origin: str) -> str:
     return _digest_wrap(out, origin) + drop_note
 
 
-def _digest(source: str, focus: str, llm) -> str:
+def _digest(source: str, focus: str, llm, chunk_chars: int = _DIGEST_CHUNK_CHARS) -> str:
     src = (source or "").strip()
     focus = (focus or "").strip()
     if not src:
@@ -1439,7 +1439,7 @@ def _digest(source: str, focus: str, llm) -> str:
     text = (text or "").strip()
     if not text:
         return f"digest: nothing to summarise from {origin}."
-    return _map_reduce_digest(text, focus, llm, origin)
+    return _map_reduce_digest(text, focus, llm, origin, chunk_chars)
 
 
 def _import_ddgs():

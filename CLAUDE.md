@@ -366,7 +366,7 @@ Use **event-based communication with shared context**:
 ---
 
 ### 5. agent-core (Phase 1 + Multi-agent Complete)
-**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 254 tests.
+**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 255 tests.
 Backends: llama.cpp, Fireworks, Anthropic, xAI/any OpenAI-compatible API
 **Location:** `./core/`
 
@@ -461,7 +461,7 @@ The binding layer - agent identity, orchestration, and safety:
 
 ### 6. assistant (in active use)
 **Status:** Where the framework is exercised — long-running agents with their own
-soul, memory and journal (73 tests)
+soul, memory and journal (84 tests)
 **Location:** `./assistant/` — setup in [SETUP.md](./assistant/SETUP.md), souls in
 [SOUL_GUIDE.md](./assistant/SOUL_GUIDE.md)
 
@@ -718,7 +718,7 @@ agents/
 
 ### Running the tests
 
-Each package is tested from its own directory (909 tests in total):
+Each package is tested from its own directory (921 tests in total):
 
 ```bash
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v

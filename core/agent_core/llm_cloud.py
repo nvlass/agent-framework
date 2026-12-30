@@ -721,6 +721,8 @@ class FireworksLLM(OpenAILLM):
         context_length_exceeded_behavior: ``"truncate"`` (default) or ``"error"``.
         extra_headers: Additional HTTP headers merged on top of the default
             User-Agent. Use to pass any other provider-required headers.
+        reasoning_effort: Default for call_raw(), e.g. "low", "high" or "max".
+            None uses the model's own default.
     """
 
     _BASE_URL = "https://api.fireworks.ai/inference"
@@ -738,6 +740,7 @@ class FireworksLLM(OpenAILLM):
         min_request_interval: float = 1.0,
         context_length_exceeded_behavior: str = "truncate",
         extra_headers: Optional[dict] = None,
+        reasoning_effort: Optional[str] = None,
     ) -> None:
         # Prompt caches are per replica: a stable id keeps our requests on one.
         headers = {
@@ -756,6 +759,7 @@ class FireworksLLM(OpenAILLM):
             extra_headers=headers,
         )
         self._context_length_exceeded_behavior = context_length_exceeded_behavior
+        self.reasoning_effort = reasoning_effort
         self._min_request_interval = min_request_interval
         self._last_call_time: float = 0.0
 
@@ -782,7 +786,7 @@ class FireworksLLM(OpenAILLM):
     ) -> dict:
         response = super().call_raw(messages, max_tokens=max_tokens,
                                     temperature=temperature, tools=tools,
-                                    reasoning_effort=reasoning_effort)
+                                    reasoning_effort=reasoning_effort or self.reasoning_effort)
         self._log_usage(response)
         return response
 

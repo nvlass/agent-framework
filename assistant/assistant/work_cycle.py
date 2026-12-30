@@ -62,15 +62,18 @@ class LLMReasoner(ReasonerInterface):
     """
 
     def __init__(self, llm, soul_text: str = "", temperature: float = 0.4,
-                 max_tokens: int = 0, workspace=None, wakeup: str = "") -> None:
+                 max_tokens: int = 0, workspace=None, wakeup: str = "",
+                 guidance: str = "", soul_chars: int = _SOUL_EXCERPT_CHARS) -> None:
         self._llm = llm
         self._temperature = temperature
         self._max_tokens = max_tokens
         self._workspace = workspace  # Meta-Mind: what my other contexts are doing
-        soul = soul_text.strip()[:_SOUL_EXCERPT_CHARS]
+        soul = soul_text.strip()[:soul_chars]
         self._system = _REASONER_SYSTEM.format(
             soul=f"Your identity:\n{soul}" if soul else ""
         ).strip()
+        if guidance:
+            self._system += f"\n\n{guidance}"
         if wakeup:
             self._system += f"\n\n{wakeup}"
         self._observations: list[str] | None = None  # the current run's list
@@ -182,6 +185,8 @@ class WorkCycle:
         tick_seconds: float = 5.0,
         workspace=None,
         wakeup: str = "",
+        guidance: str = "",
+        soul_chars: int = _SOUL_EXCERPT_CHARS,
     ) -> None:
         """
         Args:
@@ -201,6 +206,8 @@ class WorkCycle:
             tick_seconds:     Poll cadence — the max latency before a pending
                               conversation turn / scheduled prompt is noticed.
             wakeup:           Briefing after a long time switched off, if any.
+            guidance:         How much effort to spend (see effort: in the config).
+            soul_chars:       How much of the soul text a work session sees.
         """
         sub_registry = ToolRegistry()
         for tool in executor.registry.list_tools():
@@ -209,7 +216,8 @@ class WorkCycle:
         self._executor = ToolExecutor(sub_registry, permission_checker=lambda _: True)
         self._workspace = workspace  # Meta-Mind global workspace (opt-in)
         self._reasoner = LLMReasoner(llm, soul_text=soul_text, workspace=workspace,
-                                     wakeup=wakeup)
+                                     wakeup=wakeup, guidance=guidance,
+                                     soul_chars=soul_chars)
         self._soul = soul_text
         self._journal = journal
         self._todos = todo_db

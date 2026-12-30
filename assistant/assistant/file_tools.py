@@ -20,7 +20,8 @@ _KEEP_BACKUPS = 5
 
 
 class FileTools:
-    def __init__(self, work_dir: Path) -> None:
+    def __init__(self, work_dir: Path, max_read_chars: int = _MAX_READ_CHARS) -> None:
+        self._max_read = max_read_chars
         self._root = Path(work_dir).expanduser().resolve()
         self._root.mkdir(parents=True, exist_ok=True)
 
@@ -89,15 +90,15 @@ class FileTools:
             wanted = wanted[:int(max_lines)]
         shown, size = [], 0
         for line in wanted:
-            if size + len(line) > _MAX_READ_CHARS:
+            if size + len(line) > self._max_read:
                 break
             shown.append(line)
             size += len(line)
 
         if not shown and wanted:
-            return (wanted[0][:_MAX_READ_CHARS]
+            return (wanted[0][:self._max_read]
                     + f"\n\n[Line {start} of {total} is {len(wanted[0]):,} chars; only the first "
-                      f"{_MAX_READ_CHARS:,} are shown. Don't rewrite this file from what you see.]")
+                      f"{self._max_read:,} are shown. Don't rewrite this file from what you see.]")
         text = "".join(shown)
         end = start + len(shown) - 1
         if start > 1 or end < total:

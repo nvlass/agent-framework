@@ -83,7 +83,12 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 | `models:` | — | Per-task model overrides (conversation, curiosity, inner_voice, compaction, nudge) |
 | `db` | assistant_memory.db | SQLite memory DB (omit or `--no-memory` to disable) |
 | `data_db` | assistant_data.db | SQLite DB for todos, journal, scheduler, soul proposals |
+| `effort` | — | `low`, `medium`, `high` or `ultra`: sets the limits below together — see Effort |
 | `max_chars` | 32000 | Auto-compact context at this size |
+| `max_output_tokens` | 8192 | Longest single reply, reasoning included |
+| `read_chars` | 12000 / 20000 | Most text one web page / file read returns |
+| `soul_chars` | 2000 | How much of the soul a work cycle sees |
+| `reasoning_effort` | model's own | Fireworks only: `low` … `max`, or `none` |
 | `reflect_interval` | 3600 | Background reflection every N seconds (requires db) |
 | `curiosity_interval` | 0 | Background research every N seconds (0 = off) |
 | `memory_backend` | auto | `chromadb`, `sqlite-vec` or `lite` (keyword search only) |
@@ -122,6 +127,28 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 - A model's reasoning is sent back to it between tool calls, as reasoning models
   expect, and dropped from the chat history at your next message. DeepSeek's own
   API (not Fireworks) asks for it in every later request, so it may reject that.
+
+## Effort
+
+`effort:` sets how generous the agent's limits are, in one word:
+
+| | unset | `low` | `medium` | `high` | `ultra` |
+|---|---|---|---|---|---|
+| History before compaction (`max_chars`) | 32,000 | 32,000 | 120,000 | 600,000 | 1,500,000 |
+| Longest reply (`max_output_tokens`) | 8,192 | 8,192 | 16,384 | 32,768 | 65,536 |
+| Steps per work cycle (`max_iterations`) | 8 | 8 | 15 | 25 | 40 |
+| One page or file read (`read_chars`) | 12,000 / 20,000 | 12,000 | 30,000 | 60,000 | 100,000 |
+| Soul seen by work cycles (`soul_chars`) | 2,000 | 2,000 | 10,000 | 50,000 | 50,000 |
+| Reasoning (`reasoning_effort`) | model's own | low | model's own | model's own | max |
+| `request_timeout` (seconds) | 120 | 120 | 300 | 600 | 900 |
+
+About 4 characters make a token. `high` and `ultra` also tell the agent it has room
+to be thorough, and need a model with a very large context window. A separate
+`models: compaction:` model must be able to hold the longer history.
+
+A setting you write yourself wins over the level, and startup lists those. There is
+no spending cap: set a limit with your provider. The map is `EFFORT_LEVELS` in
+`assistant/config.py`. Local llama-server models ignore `effort`.
 
 ## Waking up
 

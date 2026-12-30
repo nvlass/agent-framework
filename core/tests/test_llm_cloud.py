@@ -813,3 +813,18 @@ def test_reasoning_effort_is_sent_only_when_given():
         llm.call_raw([])
     assert bodies[0]["reasoning_effort"] == "low"
     assert "reasoning_effort" not in bodies[1]
+
+
+def test_default_reasoning_effort_can_be_overridden_per_call():
+    from agent_core.llm_cloud import FireworksLLM
+    llm = FireworksLLM(api_key="k", reasoning_effort="max")
+    bodies = []
+
+    def fake_post(req, *args):
+        bodies.append(json.loads(req.data))
+        return {"choices": [{"message": {"content": "x"}}]}
+
+    with patch("agent_core.llm_cloud._post_with_retry", fake_post):
+        llm.call_raw([])
+        llm.call_raw([], reasoning_effort="low")
+    assert [b["reasoning_effort"] for b in bodies] == ["max", "low"]

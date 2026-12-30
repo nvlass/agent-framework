@@ -35,9 +35,9 @@ model: accounts/fireworks/models/deepseek-v4p1-flash
 # (reflection is reserved for future memory-LLM routing)
 #
 # models:
-#   conversation: accounts/fireworks/models/gpt-oss-120b   # main chat loop
-#   curiosity:    accounts/fireworks/models/deepseek-v3p2  # background research
-#   inner_voice:  accounts/fireworks/models/gpt-oss-120b   # significance filter
+#   conversation: accounts/fireworks/models/deepseek-v4p1-flash   # main chat loop
+#   curiosity:    accounts/fireworks/models/deepseek-v4p1-flash  # background research
+#   inner_voice:  accounts/fireworks/models/deepseek-v4p1-flash   # significance filter
 #   compaction:   claude-sonnet-4-6                        # context summarisation
 
 # ---------------------------------------------------------------------------
@@ -282,7 +282,7 @@ log_level: WARNING
 #   analyst:
 #     soul: souls/analyst.txt
 #     tools: [web_search, fetch_readable]
-#     model: accounts/fireworks/models/deepseek-v3p2  # optional LLM override
+#     model: accounts/fireworks/models/deepseek-v4p1-flash  # optional LLM override
 
 # ---------------------------------------------------------------------------
 # Tools

@@ -39,11 +39,11 @@ Each package is independently installable and separately tested. Depend on just
 
 | Package | What it does | Tests |
 |---------|--------------|-------|
-| `mem/` — **agent-memory** | Episodic store (SQLite + vectors), reflection, HDBSCAN consolidation, cross-domain analogy | 213 |
+| `mem/` — **agent-memory** | Episodic store (SQLite + vectors), reflection, HDBSCAN consolidation, cross-domain analogy | 234 |
 | `tools/` — **agent-tools** | Tool schema, registry, sandboxed executor, per-tool permissions | 115 |
-| `mind/` — **agent-mind** | Goal stack, planner, introspection triggers | 118 |
-| `patterns/` — **agent-patterns** | ReAct, Plan-and-Execute, Reflexion — composable loops | 71 |
-| `core/` — **agent-core** | Soul/identity, prompt assembly, orchestration, spawn + mailbox multi-agent | 143 |
+| `mind/` — **agent-mind** | Goal stack, planner, introspection triggers | 134 |
+| `patterns/` — **agent-patterns** | ReAct, Plan-and-Execute, Reflexion — composable loops | 95 |
+| `core/` — **agent-core** | Soul/identity, prompt assembly, orchestration, multi-agent (spawn, mailbox, conversations), LLM backends | 252 |
 
 ## Two worked examples
 
@@ -64,8 +64,8 @@ Requires Python 3.11+.
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
 python -m agent_memory.memory_cli health
 
-# Or run the assistant example
-cd assistant && pip install -e .
+# Or run the assistant example (install the packages first: assistant/SETUP.md)
+cd assistant
 cp assistant.yaml my-agent.yaml        # edit: model, soul, tools
 python main.py --config my-agent.yaml  # CLI
 python tui.py  --config my-agent.yaml  # Textual TUI
@@ -83,7 +83,7 @@ template and `assistant/SETUP.md` for setup details.
   defaults, full override. Depend on interfaces, not implementations.
 - **Local-first** — no cloud dependency required; runs on a Pi.
 - **Legibility over cleverness** — read the code, understand the agent.
-- **Test-backed** — ~660 tests across the packages; mock LLMs so logic is testable
+- **Test-backed** — ~870 tests across the packages; mock LLMs so logic is testable
   without a model.
 
 Per-package design notes and rationale live in each directory's `CLAUDE.md`.

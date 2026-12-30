@@ -27,8 +27,9 @@ Build a comprehensive, local-first toolkit for creating autonomous AI agents. Ea
 
 ## Projects
 
-### 1. agent-memory ✅ Complete (v1.0.0)
-**Status:** Production-ready
+### 1. agent-memory ✅ Complete (v0.5.0)
+**Status:** All six phases complete (234 tests). Base install needs only numpy;
+ChromaDB, sqlite-vec, HDBSCAN and llama-cpp-python are optional extras
 **Location:** `./mem/`
 
 Hierarchical memory system with learning capabilities:
@@ -40,13 +41,15 @@ Hierarchical memory system with learning capabilities:
 - Learnable domain markers
 - Agent-facing tools API (MemoryTools)
 - Health monitoring and metrics
+- Pluggable vector backend (ChromaDB or sqlite-vec)
+- Deduplication: near-duplicates reinforce an existing memory instead of piling up
 
 **Key exports:** `MemoryStore`, `MemoryTools`, `StrategySelector`, `Reflector`
 
 ---
 
 ### 2. agent-tools ✅ Core Complete
-**Status:** Core complete — tool definition, registry, executor, shell/system/code tools, memory bridge (115 tests)
+**Status:** Core complete — tool definition, registry, executor, shell/system/code tools, memory bridge (115 tests). `execute_async()` is still a stub
 **Location:** `./tools/`
 
 Unified abstraction for agent tool use:
@@ -99,7 +102,8 @@ Unified abstraction for agent tool use:
 ---
 
 ### 3. agent-mind (Goals + Planning + Introspection Complete)
-**Status:** Goals, planning, introspection done (118 tests)
+**Status:** Goals, planning, introspection done (134 tests). Not yet used by the
+assistant beyond `Goal` — wiring in `GoalManager` is the next autonomy step
 **Location:** `./mind/`
 
 Self-direction, introspection, and metacognition:
@@ -233,7 +237,7 @@ Use **familiarity + stakes gating** to avoid over-analysis:
 ---
 
 ### 4. agent-patterns (Phase 2 Complete)
-**Status:** Phase 2 done — Pattern ABC, events, ReactLoop, PlanExecutor, PlanAndExecute (71 tests)
+**Status:** Phase 2 done — Pattern ABC, events, ReactLoop, PlanExecutor, PlanAndExecute, ReflexionLoop (95 tests)
 **Location:** `./patterns/`
 
 Reusable agent execution patterns:
@@ -362,7 +366,8 @@ Use **event-based communication with shared context**:
 ---
 
 ### 5. agent-core (Phase 1 + Multi-agent Complete)
-**Status:** Phase 1 done + multi-agent Phase 1 (spawn + mailbox) — 143 tests
+**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 252 tests.
+Backends: llama.cpp, Fireworks, Anthropic, xAI/any OpenAI-compatible API
 **Location:** `./core/`
 
 The binding layer - agent identity, orchestration, and safety:
@@ -451,6 +456,32 @@ The binding layer - agent identity, orchestration, and safety:
      - Both agents "online" simultaneously
      - Real-time back-and-forth dialogue
      - Good for: pair debugging, live collaboration
+
+---
+
+### 6. assistant (in active use)
+**Status:** Where the framework is exercised — long-running agents with their own
+soul, memory and journal (38 tests)
+**Location:** `./assistant/` — setup in [SETUP.md](./assistant/SETUP.md), souls in
+[SOUL_GUIDE.md](./assistant/SOUL_GUIDE.md)
+
+CLI, Textual TUI and headless daemon over one YAML config. Beyond conversation:
+
+- **Autonomy:** work cycle (ReAct over the full tool registry), curiosity,
+  scheduled tasks, research agenda, dream/replay
+- **Continuity:** long-term memory with tag-cloud index, journal, todos, session handoff
+- **Self-regulation:** two-layer soul with approved proposals, nudge monitor,
+  post-turn critic, inner voice
+- **Multi-agent:** spawn, mailbox, turn-taking conversations
+- **Small hardware:** LiteMemory (SQLite FTS5 only) for boards that can't run
+  agent-memory; `import_to_lite.py` moves an existing agent over
+
+**Behind a flag:**
+
+| Flag | State |
+|------|-------|
+| `work_cycle.use_queue` | Unified work queue ([design](./assistant/docs/work-queue-design.md)). Hourly cadence and lottery selection observed in a live daemon; successful cycles still to be confirmed, then the rotation path can go |
+| `meta_mind` | Shared workspace between chat and work cycle ([design](./assistant/docs/meta-mind-design.md)). Steps 1-3 built; not yet verified live |
 
 ---
 
@@ -573,6 +604,7 @@ agent-core
 3. ✅ agent-mind (goals + planning + introspection done)
 4. ✅ agent-patterns (Phase 2 complete)
 5. ✅ agent-core (Phase 1 + multi-agent complete)
+6. ✅ assistant (in active use)
 
 ---
 
@@ -609,8 +641,15 @@ agents/
 │   ├── agent_core/
 │   └── tests/
 │
-└── shared/                # Common utilities (if needed)
-    └── ...
+├── assistant/             # Personal assistant (CLI, TUI, daemon)
+│   ├── SETUP.md
+│   ├── SOUL_GUIDE.md
+│   ├── docs/              # Design notes (work queue, meta-mind)
+│   ├── assistant/
+│   └── tests/
+│
+├── examples/news-agent/   # Smaller worked example
+└── experiments/           # Write-ups of multi-agent runs
 ```
 
 ---
@@ -676,37 +715,36 @@ agents/
 
 ## Getting Started
 
-### Current State
+### Running the tests
+
+Each package is tested from its own directory (868 tests in total):
+
 ```bash
-# agent-memory is complete and working
-cd mem/
-python -m agent_memory.memory_cli health
-python -m pytest tests/ -v  # 213 tests passing
+cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
 ```
 
+The other packages need only pytest and their framework dependencies.
+
 ### Next Steps
-1. ~~Decide on monorepo structure~~ ✅ Done
-2. ~~Migrate agent-memory into monorepo~~ ✅ Done (git subtree, history preserved)
-3. ~~Create agent-tools project skeleton~~ ✅ Done
-4. ~~Define tool abstraction interface~~ ✅ Done
-5. ~~Implement core tools~~ ✅ Done
-6. ~~Add tool permissions and sandboxing~~ ✅ Done
-7. Next: Real LLM backend, memory integration, remaining phases
 
----
+**Assistant**
+1. Confirm `use_queue` with successful live cycles, then delete the rotation path
+2. Verify `meta_mind` live; then an `active_conversations` slot and better curation
+3. `terminal` flag on `ToolDefinition`, honoured by `ReactLoop` and set on
+   `talk_reply` — today the loop keeps retrying ("not your turn") after a reply
+4. Wire `GoalManager` into the work cycle (persistent goal tree, decomposition)
+5. Back off and notify on billing/auth errors — a suspended account is currently
+   just retried every interval
 
-## Timeline (Rough Estimate)
-
-| Project | Complexity | Estimated Effort |
-|---------|------------|------------------|
-| agent-memory | ✅ | Done |
-| agent-tools | ✅ | Core done |
-| agent-mind | ✅ | Goals/planning/introspection done |
-| agent-patterns | ✅ | Phase 2 done |
-| agent-core | ✅ | Phase 1 done |
-| Integration | Medium | 1-2 weeks |
-
-**Total:** ~2-3 months for complete framework
+**Framework**
+1. Fireworks streaming: the streaming `call_raw` sits in `OpenAILLM`, where a
+   second definition overrides it, so raw calls are non-streaming and skip the
+   request throttle. Moving it to `FireworksLLM` must keep the 429 retries
+2. `execute_async()` and long-running tools (agent-tools)
+3. Introspection → agent-memory's `Reflector`; exploration/exploitation gating (agent-mind)
+4. Goal-oriented pattern, pattern selection, combinators, graph engine (agent-patterns)
+5. Agent state save/restore and clone; role discovery; blackboard (agent-core)
+6. `agent-eval` — not started
 
 ---
 
@@ -853,7 +891,7 @@ design note preserved below.
 
 ---
 
-### Query-focused summarization tool (noted 2026-08-03)
+#### Original design note (2026-08-03)
 
 Web/Reddit-heavy tasks (e.g. "find jobs, then search Reddit for red flags on the
 companies") pull large documents that blow up the conversation buffer, forcing
@@ -924,7 +962,12 @@ to summarize. Good candidate for a weekly cron job output.
 
 ---
 
-### Reflection deduplication — pattern_discovery (noted 2026-05-17)
+### Reflection deduplication — pattern_discovery ✅ Complete (2026-07-30)
+
+Both fixes below shipped: `store_reflection_if_novel()` reinforces an existing
+insight (`occurrence_count`) instead of appending a near-duplicate, and episodes
+get the same treatment. `assistant/dedup_memory.py` cleans up older stores.
+LiteMemory does not deduplicate. Original note:
 
 Reflection fires periodically and finds the same pool of memories, generating
 semantically identical pattern_discovery entries over and over. Observed in
@@ -963,7 +1006,12 @@ See `core/agent_core/spawn.py`, `core/agent_core/mailbox.py`, and `assistant/SET
 
 ---
 
-### Post-turn critic call for soul deference (noted 2026-06-03)
+### Post-turn critic call for soul deference ✅ Complete
+
+Shipped as `CriticPass` (`assistant/assistant/critic.py`), enabled with
+`critic_pass: true` (default off; needs a `## Self-monitoring` soul section).
+Still open: feeding critic flags into NudgeMonitor, and the dual-agent version.
+Original note:
 
 Agent Smith exhibits RLHF-trained deference: ends turns with "What would you like to do
 next?" instead of deciding and acting autonomously. NudgeMonitor catches it retrospectively
@@ -995,7 +1043,13 @@ via PendingMessages/SQLite) — fits the framework's multi-agent mailbox design.
 
 ## Distant Future Work
 
-### Automatic memory extraction (Mem0-style, noted 2026-05-16)
+### Automatic memory extraction (Mem0-style) — basic version shipped
+
+`ExtractionPass` (`assistant/assistant/extraction.py`, `extraction_interval: N`,
+default off) pulls durable facts from recent conversation every N turns, relying
+on dedup for near-duplicates. The more selective version sketched below — only
+turns that follow tool use, with a significance pre-filter — is not built.
+Original note (2026-05-16):
 
 Currently memory is populated via explicit `save_note` calls or periodic
 `reflect_on_recent()`. Mem0 runs a lightweight LLM pass on every conversation
@@ -1029,6 +1083,6 @@ would degrade cluster quality.
 
 ---
 
-**Last Updated:** 2026-02-07
-**Status:** All projects Phase 1+ complete. Next: real LLM backend, memory integration, remaining phases.
+**Last Updated:** 2026-12-30
+**Status:** All layers working; assistants in active use. See Next Steps.
 **Developers:** Nikos & Claude

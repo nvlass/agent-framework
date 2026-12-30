@@ -1,7 +1,9 @@
 # Idea note: Meta-Mind / global shared workspace
 
-*Status: early brainstorm — capturing the thinking, not a spec yet. Pick up here.*
-*2026-08-26*
+*Status: build steps 1-3 are done behind `meta_mind: true` (default off), not yet
+verified live. The view is added after the history, not in the system prompt, so
+it doesn't break prompt caching. Open: an `active_conversations` slot and step 4.*
+*Written 2026-08-26, status 2026-12-30*
 
 ## The problem it solves — split brain
 

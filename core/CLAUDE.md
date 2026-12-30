@@ -52,6 +52,9 @@ AgentInstance (runtime: role + llm + registry + assembler + memory)
 | `ChatMessage` / `ChatResponse` | llm.py | Chat LLM data types |
 | `ChatLLMInterface` | llm.py | ABC for chat LLMs (separate from memory's LLMInterface) |
 | `MockChatLLM` | llm.py | Test double — queued responses, records calls |
+| `LlamaCppServerLLM` / `LlamaCppCliLLM` | llm_llamacpp.py | Local llama.cpp; the server version recovers malformed tool calls from small models |
+| `FireworksLLM` / `OpenAILLM` / `AnthropicLLM` | llm_cloud.py | Cloud APIs; Fireworks sends a session-affinity id and logs cached tokens at INFO |
+| `SoulManager` | soul.py | Two-layer soul and change proposals |
 | `PromptAssembler` | prompt.py | Builds [system, user] messages from goal/obs/tools/soul |
 | `LLMReasoner` | reasoner.py | Bridges ChatLLMInterface → ReasonerInterface |
 | `AgentRole` | agent.py | Template (name + soul + config) |
@@ -63,7 +66,7 @@ AgentInstance (runtime: role + llm + registry + assembler + memory)
 
 ## LLM Response Format
 
-The agent expects LLM to respond in:
+Native tool calls are used where the backend supports them. The text fallback is:
 ```
 Thought: <reasoning>
 Action: <tool_name>
@@ -73,7 +76,7 @@ Or: `Thought: ... \n Answer: <final answer>`
 
 ## Defaults
 
-- Pattern: `react` (only option in Phase 1)
+- Pattern: `react` (also `plan_and_execute`, `reflexion`)
 - Permission checker: allows SAFE + READ + WRITE tools (DANGEROUS blocked)
 - Registry: `register_defaults()` (read_file, list_directory, get_env, syntax_check)
 - Memory: `None` (no persistence by default; pass `memory=MemoryTools` to enable)
@@ -81,7 +84,7 @@ Or: `Thought: ... \n Answer: <final answer>`
 
 ## Multi-agent
 
-Two complementary primitives for agent coordination:
+Three complementary primitives for agent coordination:
 
 ### Spawn — synchronous parent-child delegation
 
@@ -161,17 +164,22 @@ the reply).
 cd core && pip install -e ".[dev]" && python -m pytest tests/ -v
 ```
 
-143 tests across 6 files.
+252 tests across 10 files.
 
 ## Completed
 
 - Phase 1: config, chat LLM interface, prompt assembly, LLM reasoner, agent role/instance, ReAct execution
 - Memory integration: auto-recall, auto-store, explicit memory tools (memory_store/recall/reflect)
 - Multi-agent Phase 1: SpawnRole/SpawnRegistry (sync delegation) + AgentMailbox (async messaging)
+- ConversationBus: bounded turn-taking dialogue between agents
+- LLM backends: llama.cpp, Fireworks, Anthropic, OpenAI-compatible
+- Patterns selectable by config: react, plan_and_execute, reflexion
 
 ## Deferred
 
-Persistence (save/restore agent state), clone.
+- Persistence (save/restore agent state), clone
+- Role discovery (`query_available_roles`), shared blackboard
+- Fireworks streaming for raw calls (see Next Steps in the root `CLAUDE.md`)
 
 ## Completed (assistant layer — not in agent-core directly)
 

@@ -4,7 +4,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    agent-core (Phase 1)                      │
+│                    agent-core                                │
 │         Identity, values, orchestration, safety              │
 ├─────────────────────────────────────────────────────────────┤
 │                  agent-patterns                              │
@@ -25,7 +25,8 @@
 agent-core
 ├── agent-patterns (ReactLoop, SharedContext, PatternResult)
 ├── agent-mind     (Goal, GoalState)
-└── agent-tools    (ToolRegistry, ToolExecutor, PermissionLevel)
+├── agent-tools    (ToolRegistry, ToolExecutor, PermissionLevel)
+└── agent-memory   (MemoryTools — optional at runtime)
 
 agent-patterns
 ├── agent-mind     (Goal, Plan, PlanStep, ProgressMonitor, ActionResult, ReflectionTrigger)
@@ -33,6 +34,8 @@ agent-patterns
 
 agent-tools
 └── agent-memory   (MemoryTools — optional, via create_memory_tools factory)
+
+assistant          (all of the above; owns conversation history and daemons)
 
 agent-mind         (standalone, no framework deps)
 agent-memory       (standalone, no framework deps)
@@ -192,7 +195,8 @@ Built-in tool instances:
 └───────┬────────────┘          └──────────────────────────┘
         │ implements                       ▲ returned by
 ┌───────┴────────────┐          ┌──────────┴───────────────┐
-│  SimplePlanner     │          │   ProgressMonitor        │
+│ SimplePlanner      │          │   ProgressMonitor        │
+│ LLMPlanner         │          │                          │
 └────────────────────┘          │──────────────────────────│
                                 │ config: MonitorConfig    │
 ┌──────────────┐                │──────────────────────────│
@@ -313,6 +317,9 @@ Events (patterns → mind):              Events (mind → patterns):
 └────────────────────┘
 ```
 
+`ReflexionLoop` (`reflexion.py`) is a fourth `Pattern`: it wraps an inner pattern,
+has an LLM reflect on each failure, and retries with that reflection in context.
+
 ### agent-core (`core/`)
 
 ```
@@ -397,9 +404,23 @@ Events (patterns → mind):              Events (mind → patterns):
 │ role → AgentRole                                  │
 │ registry → ToolRegistry                           │
 └──────────────────────────────────────────────────┘
-    wires: LLMReasoner → ReactLoop → PatternResult
+    wires: LLMReasoner → configured Pattern → PatternResult
+           (react | plan_and_execute | reflexion)
     defaults: SAFE+READ permission checker, register_defaults()
 ```
+
+---
+
+**Also in agent-core:**
+
+| Class | File | Role |
+|-------|------|------|
+| `LlamaCppServerLLM`, `LlamaCppCliLLM` | llm_llamacpp.py | Local backends |
+| `OpenAILLM` → `FireworksLLM`, `AnthropicLLM` | llm_cloud.py | Cloud backends |
+| `SpawnRegistry`, `SpawnRole` | spawn.py | Synchronous child agents |
+| `AgentMailbox` | mailbox.py | Asynchronous messages between agents |
+| `ConversationBus` | conversation.py | Bounded turn-taking dialogue |
+| `SoulManager` | soul.py | Immutable + learnable soul, proposals |
 
 ---
 
@@ -489,4 +510,4 @@ Reasoner.reason(goal, observations) → ReasoningResult
 
 ---
 
-**Last Updated:** 2026-02-15
+**Last Updated:** 2026-12-30

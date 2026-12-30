@@ -1,7 +1,9 @@
 # Design note: unified work queue for the autonomous loop
 
-*Status: proposal — decisions flagged inline for Nikos before implementation.*
-*2026-08-26*
+*Status: built behind `work_cycle.use_queue` (default off). Migration steps 1-2 are
+done; a live daemon has shown the expected cadence and selection, but step 3
+(deleting the old rotation) waits until successful cycles are confirmed.*
+*Written 2026-08-26, status 2026-12-30*
 
 ## Problem
 

@@ -4,7 +4,7 @@ Unified abstraction for agent tool use.
 
 ## Status
 
-**Phase:** Initial development
+**Phase:** Core and built-in tools done; async not started
 **Location:** `./tools/`
 
 ## Overview
@@ -27,7 +27,7 @@ From the master roadmap, these decisions are resolved:
 ### 2. Execution: Sync by default, async-capable design
 - Synchronous execution as the default (simpler mental model)
 - Tool definition includes `async_capable: bool` flag
-- Both `execute()` and `execute_async()` methods available
+- `execute()` works; `execute_async()` is a stub that raises `NotImplementedError`
 - Interface designed to support async variants
 
 ### 3. Long-running tools: Async with process monitoring
@@ -556,24 +556,24 @@ tools/
 │   ├── __init__.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   ├── definition.py        # ToolDefinition, ToolParameter
+│   │   ├── definition.py        # ToolDefinition, ToolParameter, PermissionLevel
 │   │   ├── registry.py          # ToolRegistry
-│   │   ├── executor.py          # ToolExecutor, ToolResult
-│   │   └── permissions.py       # PermissionLevel, permission checking
+│   │   └── executor.py          # ToolExecutor, ToolResult, permission checking
 │   ├── tools/
 │   │   ├── __init__.py
-│   │   ├── system.py            # System tools (run_command, read_file, etc.)
-│   │   ├── code.py              # Code tools (python_exec, syntax_check)
-│   │   ├── memory.py            # Memory bridge tools
-│   │   └── task_queue.py        # Task queue tool (example)
-│   ├── cli.py                   # CLI interface
-│   └── schema.sql               # Task queue schema
+│   │   ├── system.py            # System tools (read_file, list_directory, get_env)
+│   │   ├── shell.py             # create_command_tool (DANGEROUS)
+│   │   ├── code.py              # Code tools (syntax_check)
+│   │   └── memory.py            # Memory bridge tools
 └── tests/
     ├── __init__.py
     ├── test_definition.py
     ├── test_registry.py
     ├── test_executor.py
-    └── test_task_queue.py
+    ├── test_code.py
+    ├── test_memory.py
+    ├── test_shell.py
+    └── test_system.py
 ```
 
 ---
@@ -584,7 +584,6 @@ tools/
 - [x] ToolDefinition, ToolParameter dataclasses
 - [x] ToolRegistry with register/get/list/register_defaults
 - [x] ToolExecutor with permission checking
-- [x] 99 tests passing
 
 ### Phase 2: Built-in Tools ✅ (partial)
 - [x] System tools (read_file, list_directory, get_env)
@@ -593,6 +592,10 @@ tools/
 - [x] Memory bridge (create_memory_tools factory)
 
 ### Phase 3: Task Queue Example (deferred)
+
+The assistant has its own work queue (`assistant/assistant/work_queue.py`), which
+covers the original need.
+
 - [ ] SQLite schema and TaskQueue class
 - [ ] Task queue tool definitions
 - [ ] CLI for task operations
@@ -619,6 +622,6 @@ tools/
 
 ---
 
-**Last Updated:** 2026-02-08
-**Status:** Core complete, built-in tools done, memory bridge next
+**Last Updated:** 2026-12-30
+**Status:** Core, built-in tools and memory bridge done — 115 tests
 **Developers:** Nikos & Claude

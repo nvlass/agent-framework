@@ -1,5 +1,15 @@
 # Agent Long-Term Memory System - Development Roadmap
 
+> **Status: all six phases are complete.** This is the original plan, kept for its
+> rationale; file names and examples below may differ from the code. See
+> [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for capabilities and
+> [CLI_GUIDE.md](CLI_GUIDE.md) for the CLI.
+>
+> Added since: ChromaDB/sqlite-vec backends, deduplication with reinforcement,
+> optional heavy dependencies. Of the extension ideas, hierarchical memory and
+> analogical transfer are in this package; curiosity and dream/replay live in
+> `assistant/`.
+
 ## Project Overview
 
 Build a complete agent memory system with learning, reflection, and adaptation capabilities for local llama.cpp installation. This is a progressive, learn-by-doing project where Nikos will participate in development to understand core concepts.
@@ -615,8 +625,6 @@ Once core system is working, consider:
 4. Create project structure
 5. Begin Phase 1 implementation
 
-**Next Step**: Review this roadmap together, adjust based on Nikos's preferences and constraints, then begin Phase 1!
-
 ---
 
 ## Notes
@@ -627,5 +635,5 @@ Once core system is working, consider:
 - It's okay to iterate and revise earlier phases
 - Document all significant decisions and their rationale
 
-**Last Updated**: 2026-02-02
-**Status**: Planning Complete, Ready to Begin Implementation
+**Last Updated**: 2026-12-30
+**Status**: Complete (v0.5.0), 234 tests

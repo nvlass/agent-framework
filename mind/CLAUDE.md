@@ -4,7 +4,7 @@ Self-direction, introspection, and metacognition for agents.
 
 ## Status
 
-**Phase:** Initial development
+**Phase:** Goals, planning and introspection done; integration partly done
 **Location:** `./mind/`
 
 ## Overview
@@ -211,7 +211,7 @@ Event-based communication with shared context:
 
 ### Phase 2: Planner ✅
 - [x] PlanStep, Plan dataclasses
-- [x] Planner interface + simple implementation
+- [x] Planner interface, SimplePlanner and LLMPlanner
 - [x] Plan revision
 - [x] Tests
 
@@ -222,8 +222,9 @@ Event-based communication with shared context:
 - [x] Tests
 
 ### Phase 4: Integration
-- [ ] Event types for agent-patterns interface
-- [ ] Shared context object
+- [x] Event types for agent-patterns interface (in `agent_patterns/events/`; `Reprioritize` not built)
+- [x] Shared context object (`agent_patterns/context.py`)
+- [ ] `GoalManager` used by the assistant's work cycle
 - [ ] Exploration/exploitation gating
 
 ---
@@ -252,12 +253,14 @@ mind/
     ├── __init__.py
     ├── test_goal_model.py
     ├── test_goal_manager.py
+    ├── test_monitor.py
     ├── test_plan_model.py
-    └── test_planner.py
+    ├── test_planner.py
+    └── test_triggers.py
 ```
 
 ---
 
-**Last Updated:** 2026-02-08
-**Status:** Initial skeleton
+**Last Updated:** 2026-12-30
+**Status:** Phases 1-3 done apart from the Reflector link — 134 tests
 **Developers:** Nikos & Claude

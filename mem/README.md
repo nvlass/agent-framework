@@ -1,69 +1,44 @@
 # Agent Long-Term Memory System
 
-A complete agent memory system with learning, reflection, and adaptation capabilities for local llama.cpp installation.
+Agent memory with learning, reflection and adaptation, usable on its own.
 
-## Current Status: Phase 1 Complete ✓
-
-**Phase 1: Foundation - Basic Episodic Memory** is now implemented with:
-- ✅ Episode storage and retrieval
-- ✅ Embedding generation interface
-- ✅ Semantic similarity search
-- ✅ SQLite + ChromaDB integration
-- ✅ Comprehensive test suite
+- Episode storage in SQLite with semantic search (ChromaDB or sqlite-vec)
+- Working, short-term and long-term tiers, with consolidation and forgetting
+- Pattern learning via HDBSCAN, LLM-based reflection
+- Strategy adaptation and analogies across domains
+- Deduplication that reinforces repeated memories
+- An agent-facing API (`MemoryTools`) and a CLI
 
 ## Quick Start
 
-### Prerequisites
-
-1. **Python 3.10+** (you have 3.11.14 via asdf)
-2. **llama.cpp** (already installed via brew)
-3. **Python dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **GGUF Embedding Model** (optional for testing, required for production):
-   - Download from HuggingFace (e.g., `all-MiniLM-L6-v2`, `bge-small-en`)
-   - Or use the mock generator for development
-
-### Installation
+Requires Python 3.10+.
 
 ```bash
-# Install dependencies
-pip install -r requirements.txt
-
-# Run tests to verify everything works
-pytest tests/test_basic_memory.py -v
-
-# Try the example (uses mock embeddings)
-python example_usage.py
+pip install -e ".[full,dev,cli]"
+python -m pytest tests/ -v
+python example_usage.py            # uses mock embeddings
+python -m agent_memory.memory_cli health
 ```
 
-## Project Structure
+The base install needs only numpy. Add what you use:
 
-```
-mem/
-├── src/
-│   ├── schema.sql          # Database schema
-│   ├── embeddings.py       # Embedding generation interface
-│   └── memory_store.py     # Core memory storage
-├── tests/
-│   └── test_basic_memory.py  # Test suite
-├── data/                   # Created automatically
-│   ├── agent_memory.db     # SQLite database
-│   └── memory_vectors/     # ChromaDB vector store
-├── example_usage.py        # Demo script
-├── requirements.txt        # Dependencies
-└── CLAUDE.md              # Full roadmap
-```
+| Extra | Adds |
+|-------|------|
+| `chromadb` | Default vector backend |
+| `sqlite-vec` | Lighter backend, `MemoryStore(backend="sqlite-vec")` |
+| `clustering` | HDBSCAN, for consolidation into patterns |
+| `llama-cpp` | Local embeddings and LLM |
+| `full` | `chromadb`, `clustering` and `llama-cpp` |
+
+Real use needs an embedding model — see "Getting an Embedding Model" below.
 
 ## Usage
 
 ### Basic Example
 
 ```python
-from embeddings import EmbeddingGenerator
-from memory_store import MemoryStore
+from agent_memory.embeddings import EmbeddingGenerator
+from agent_memory.memory_store import MemoryStore
 
 # Initialize (with real model)
 embedding_gen = EmbeddingGenerator(model_path="path/to/model.gguf")
@@ -136,39 +111,15 @@ See `example_tag_queries.py` for a complete demonstration.
 ## Running Tests
 
 ```bash
-# Run all tests
-pytest tests/test_basic_memory.py -v
-
-# Run with coverage
-pytest tests/test_basic_memory.py --cov=src
-
-# Run performance tests (slower)
-pytest tests/test_basic_memory.py -v -m slow
+python -m pytest tests/ -v
 ```
-
-## Phase 1 Success Criteria
-
-- ✅ Can store 100+ episodes
-- ✅ Can retrieve relevant episodes via semantic search
-- ✅ Retrieval latency < 1 second for 1000 episodes
-- ✅ All tests passing
-
-## Next Steps
-
-See `CLAUDE.md` for the complete roadmap. Next phases:
-
-- **Phase 2**: Learning from Outcomes (outcome classification, pattern recognition)
-- **Phase 3**: Semantic Memory & Consolidation (knowledge extraction)
-- **Phase 4**: Reflection & Meta-Learning (causal reasoning)
-- **Phase 5**: Adaptation & Transfer Learning (cross-domain application)
-- **Phase 6**: Advanced Features & Polish (production-ready system)
 
 ## Architecture
 
 ### Storage Layers
 
 1. **SQLite**: Structured data (episodes, metadata, timestamps)
-2. **ChromaDB**: Vector embeddings for semantic search
+2. **ChromaDB or sqlite-vec**: Vector embeddings for semantic search
 3. **Embedding Generator**: llama.cpp interface for text→vector
 
 ### Key Components
@@ -186,12 +137,12 @@ See `CLAUDE.md` for the complete roadmap. Next phases:
 
 ## Configuration
 
-Create a `config.yaml` (coming in Phase 6):
+`python -m agent_memory.memory_cli config-create` writes a default file. The main paths:
 
 ```yaml
 memory:
   embedding_model: "path/to/model.gguf"
-  llm_model: "path/to/llm.gguf"  # For Phase 3+
+  llm_model: "path/to/llm.gguf"
   vector_store_path: "./data/memory_vectors"
   sqlite_path: "./data/agent_memory.db"
 ```
@@ -216,7 +167,7 @@ Common choices:
 
 ### Adding New Features
 
-1. Update schema in `src/schema.sql` if needed
+1. Update schema in `agent_memory/schema.sql` if needed
 2. Add functionality to relevant module
 3. Write tests in `tests/`
 4. Update documentation
@@ -225,7 +176,7 @@ Common choices:
 
 ```python
 # Use mock embeddings for fast iteration
-from memory_store import MemoryStore
+from agent_memory.memory_store import MemoryStore
 
 class MockGenerator:
     def generate_embedding(self, text, use_cache=True):
@@ -256,7 +207,7 @@ store = MemoryStore(embedding_generator=MockGenerator())
 
 This is a learning project! Feel free to:
 - Experiment with different designs
-- Add new features from later phases
+- Add new features
 - Improve performance or code quality
 - Add more comprehensive tests
 

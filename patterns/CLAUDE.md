@@ -18,6 +18,7 @@ The planner thinks, the executor acts.
 - **PlanExecutor** — runs Plan steps via ToolExecutor with DAG scheduling
 - **ReactLoop** — Reason → Act → Observe → Repeat
 - **PlanAndExecute** — creates plan via PlannerInterface, executes via PlanExecutor, replans on failure
+- **ReflexionLoop** — runs an inner pattern, reflects on failure, retries with the reflection
 
 ## Architecture
 
@@ -26,10 +27,12 @@ agent_patterns/
 ├── events/
 │   ├── __init__.py
 │   └── types.py        # Event dataclasses + EventBus
+├── base.py              # Pattern ABC + PatternResult
 ├── context.py           # SharedContext
 ├── executor.py          # PlanExecutor
 ├── plan_and_execute.py  # PlanAndExecute (plan → execute → replan)
-└── react.py             # ReAct loop + ReasonerInterface
+├── react.py             # ReAct loop + ReasonerInterface
+└── reflexion.py         # ReflexionLoop (attempt → reflect → retry)
 ```
 
 ## Event Types
@@ -53,9 +56,9 @@ agent_patterns/
 - [x] PlanExecutor (DAG scheduling, monitor, events)
 - [x] ReactLoop (reason→act→observe, MockReasoner)
 
-### Phase 2: Composite Patterns 🔨
+### Phase 2: Composite Patterns (one left)
 - [x] Plan-and-Execute (planner + executor + replan on failure)
-- [ ] Reflexion (needs memory integration)
+- [x] Reflexion (reflections live for one run; not saved to memory)
 - [ ] Goal-Oriented pattern
 
 **Deferred for Plan-and-Execute:**
@@ -68,7 +71,7 @@ agent_patterns/
 - [ ] Learned pattern selection
 
 ### Future: Composability
-- [ ] Pattern nesting
+- [x] Pattern nesting (ReflexionLoop wraps any inner Pattern)
 - [ ] Pattern combinators
 
 ---
@@ -76,11 +79,11 @@ agent_patterns/
 ## Running Tests
 
 ```bash
-cd /Users/nvlass/work/agents/patterns && python -m pytest tests/ -v
+cd patterns && python -m pytest tests/ -v
 ```
 
 ---
 
-**Last Updated:** 2026-02-14
-**Status:** Phase 2 in progress — PlanAndExecute done, 71 tests
+**Last Updated:** 2026-12-30
+**Status:** ReAct, Plan-and-Execute and Reflexion done; goal-oriented pattern open — 95 tests
 **Developers:** Nikos & Claude

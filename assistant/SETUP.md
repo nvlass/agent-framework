@@ -79,13 +79,20 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `model` | gpt-oss-120b | Default model for all tasks |
+| `model` | deepseek-v4p1-flash | Default model for all tasks |
 | `models:` | — | Per-task model overrides (conversation, curiosity, inner_voice, compaction, nudge) |
 | `db` | assistant_memory.db | SQLite memory DB (omit or `--no-memory` to disable) |
 | `data_db` | assistant_data.db | SQLite DB for todos, journal, scheduler, soul proposals |
 | `max_chars` | 32000 | Auto-compact context at this size |
 | `reflect_interval` | 3600 | Background reflection every N seconds (requires db) |
 | `curiosity_interval` | 0 | Background research every N seconds (0 = off) |
+| `memory_backend` | auto | `chromadb`, `sqlite-vec` or `lite` (keyword search only) |
+| `session_handoff` | false | Write a note at shutdown and resume from it at the next start |
+| `extraction_interval` | 0 | Save durable facts from the conversation every N turns (0 = off) |
+| `critic_pass` | false | Check each idle turn for deference (requires `## Self-monitoring` in soul) |
+| `meta_mind` | false | Experimental: let chat and work cycle see what the other is doing |
+| `request_timeout` | 120 / 300 | Seconds per LLM request (cloud / local llama-server) |
+| `sampling:` | — | Sampling overrides, local llama-server only |
 | `nudge_interval` | 0 | Soul-consistency check every N seconds (0 = off, requires `## Self-monitoring` in soul) |
 | `name` | — | Agent identity name — required for mailbox routing |
 | `mailbox_db` | — | Shared SQLite path for inter-agent messaging — see Multi-agent section below |
@@ -95,9 +102,23 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 | `work_cycle:` | — | Autonomous ReAct work sessions — see Work cycle section below |
 | `log_level` | WARNING | Console log level (DEBUG/INFO/WARNING/ERROR) |
 
+`assistant.yaml` documents every key in full.
+
+## Keeping cloud costs down
+
+- Most tokens are input: each step re-sends the soul, tool definitions and history.
+  Providers bill an unchanged prompt prefix at a fraction of the price, so the
+  prompt is ordered to keep that prefix stable.
+- `log_level: INFO` logs prompt, cached and completion tokens for each Fireworks
+  call: `grep usage assistant.log`. If cached stays at 0, something is wrong.
+- The work cycle and curiosity both do background research. Running one is
+  usually enough: `curiosity_interval: 0`, and `work_cycle.interval: 21600` for
+  four cycles a day.
+- After downtime, overdue scheduled tasks all run at startup, so expect a burst.
+
 ## Multi-agent
 
-The assistant supports two complementary primitives for coordinating with other agents.
+The assistant supports three complementary primitives for coordinating with other agents.
 
 ### Spawn — synchronous sub-task delegation
 
@@ -121,7 +142,7 @@ spawn_roles:
   analyst:
     soul: souls/analyst.txt
     tools: [web_search, fetch_readable]
-    model: accounts/fireworks/models/deepseek-v3p2   # optional LLM override
+    model: accounts/fireworks/models/deepseek-v4p1-flash   # optional LLM override
 ```
 
 Once configured, the `spawn_agent` tool is automatically registered. The agent calls:
@@ -168,6 +189,20 @@ Once configured, three tools are automatically registered:
 Unread messages are also **injected as background notes** at the start of each turn,
 so the agent sees them without needing to call `check_inbox` explicitly.
 
+### Conversations — bounded turn-taking
+
+The same `name` + `mailbox_db` settings also enable structured dialogue: agents
+alternate turns until one says it is done or `max_turns` is reached.
+
+| Tool | Description |
+|------|-------------|
+| `talk_to` | Open a conversation with another agent |
+| `talk_reply` | Take your turn, optionally closing the conversation |
+| `talk_history` | Read a conversation |
+| `talk_check` | List conversations waiting for you |
+
+A pending turn takes priority over background work-cycle goals.
+
 ### Spawn vs Mailbox at a glance
 
 | | Spawn | Mailbox |
@@ -197,6 +232,7 @@ Goal sources, rotated so no source starves the others:
 work_cycle:
   interval: 3600        # 0/absent = off
   max_iterations: 8     # ReAct steps per cycle
+  use_queue: false      # experimental: priorities + weighted lottery, not rotation
 ```
 
 Outcomes are journaled (tag `work-cycle`), surfaced as background notes in the next

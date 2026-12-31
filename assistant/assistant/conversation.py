@@ -351,6 +351,29 @@ class ConversationBuffer:
 _REASONING_ROOM = 4096
 
 
+_CUT_OFF_NOTE = (
+    "[Your previous reply hit the output limit before it was complete, so nothing in it "
+    "was used. Reason briefly this time and act. Write long texts in parts: write_file "
+    "for the first, then append=true for each next one.]"
+)
+
+
+def _is_unusable(choice: dict) -> bool:
+    """True if the output limit left neither an answer nor a complete tool call."""
+    if choice.get("finish_reason") != "length":
+        return False
+    message = choice.get("message") or {}
+    calls = message.get("tool_calls") or []
+    for call in calls:
+        args = (call.get("function") or {}).get("arguments") or "{}"
+        try:
+            if isinstance(args, str):
+                json.loads(args)
+        except json.JSONDecodeError:
+            return True
+    return not calls and not (message.get("content") or "").strip()
+
+
 def _call_llm_raw(
     llm,
     messages: list[dict],
@@ -368,6 +391,9 @@ def _call_llm_raw(
     means room for the *answer*. Where the backend supports it, such calls reason
     at low effort with extra room, since reasoning counts towards the limit and
     could otherwise use all of it.
+
+    A main call whose whole output went on reasoning, or whose tool call was cut in
+    half, is tried once more with a note saying so.
 
     Returns a normalized response dict: {"choices": [{"message": {...}}], ...}
     """
@@ -390,7 +416,16 @@ def _call_llm_raw(
 
     choice = (response.get("choices") or [{}])[0]
     if choice.get("finish_reason") == "length":
+        message = choice.get("message") or {}
         logger.warning("Reply cut off at the output limit (max_tokens=%s, %d characters "
-                       "of answer)", max_tokens or "default",
-                       len((choice.get("message") or {}).get("content") or ""))
+                       "of answer, %d tool call(s))", max_tokens or "default",
+                       len(message.get("content") or ""), len(message.get("tool_calls") or []))
+        if not max_tokens and messages and _is_unusable(choice):
+            logger.warning("Nothing usable in it; trying once more with brief reasoning")
+            last = messages[-1]
+            retry = [*messages[:-1],
+                     {**last, "content": f"{last.get('content') or ''}\n\n{_CUT_OFF_NOTE}"}]
+            if getattr(llm, "supports_reasoning_effort", False) is True:
+                kwargs["reasoning_effort"] = "low"
+            response = llm.call_raw(retry, max_tokens=max_tokens, **kwargs)
     return response

@@ -36,7 +36,7 @@ def load_config(config_path: str | None) -> dict:
 EFFORT_LEVELS = {
     #                     low      medium   high     ultra
     "max_chars":         (32_000,  120_000, 600_000, 1_500_000),
-    "max_output_tokens": (8_192,   16_384,  32_768,  65_536),
+    "max_output_tokens": (8_192,   16_384,  65_536,  131_072),
     "max_iterations":    (8,       15,      25,      40),
     "read_chars":        (12_000,  30_000,  60_000,  100_000),
     "soul_chars":        (2_000,   10_000,  50_000,  50_000),

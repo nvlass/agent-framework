@@ -159,7 +159,8 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 - `log_level: INFO` logs prompt, cached and completion tokens for each Fireworks
   call: `grep usage assistant.log`. If cached stays at 0, something is wrong.
 - Side calls (critic, inner voice, handoff, reflection, ...) reason at low effort on
-  Fireworks. "Reply cut off" in the log means a call ran out of output tokens.
+  Fireworks. "Reply cut off" in the log means a call ran out of output tokens; if
+  nothing in the reply was usable, it is tried once more with brief reasoning.
 - The work cycle and curiosity both do background research. Running one is
   usually enough: `curiosity_interval: 0`, and `work_cycle.interval: 21600` for
   four cycles a day.
@@ -175,7 +176,7 @@ python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 | | unset | `low` | `medium` | `high` | `ultra` |
 |---|---|---|---|---|---|
 | History before compaction (`max_chars`) | 32,000 | 32,000 | 120,000 | 600,000 | 1,500,000 |
-| Longest reply (`max_output_tokens`) | 8,192 | 8,192 | 16,384 | 32,768 | 65,536 |
+| Longest reply (`max_output_tokens`) | 8,192 | 8,192 | 16,384 | 65,536 | 131,072 |
 | Steps per work cycle (`max_iterations`) | 8 | 8 | 15 | 25 | 40 |
 | One page or file read (`read_chars`) | 12,000 / 20,000 | 12,000 | 30,000 | 60,000 | 100,000 |
 | Soul seen by work cycles (`soul_chars`) | 2,000 | 2,000 | 10,000 | 50,000 | 50,000 |

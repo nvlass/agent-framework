@@ -45,7 +45,7 @@ Each package is independently installable and separately tested. Depend on just
 | `patterns/` — **agent-patterns** | ReAct, Plan-and-Execute, Reflexion — composable loops | 97 |
 | `core/` — **agent-core** | Soul/identity, prompt assembly, orchestration, multi-agent (spawn, mailbox, conversations), LLM backends | 252 |
 
-## Two worked examples
+## Worked examples
 
 - **`assistant/`** — a conversational personal assistant (CLI + Textual TUI) that
   remembers across sessions, researches on its own (curiosity + work-cycle
@@ -54,6 +54,8 @@ Each package is independently installable and separately tested. Depend on just
   most heavily.
 - **`examples/news-agent/`** — a smaller agent that scans news sources and
   composes a daily digest. A good first read: one agent, a handful of tools.
+- **`examples/the-third-quarter/`** — a bar for agents: a few of them share a table
+  for an evening, with no tasks and no tools, and you get the transcript.
 
 ## Quick start
 

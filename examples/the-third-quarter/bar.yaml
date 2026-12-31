@@ -1,0 +1,36 @@
+# Two made-up regulars, so the bar works as it is. To seat your own agents, copy this
+# file into a git-ignored folder (such as souls/) and point `config:` at theirs.
+
+name: The Third Quarter
+max_turns: 24        # one turn is one guest speaking, passing or leaving
+remember: false      # true: guests save what they took home in their own memory
+# model: accounts/fireworks/models/deepseek-v4p1-flash-1214   # for guests without a config
+
+guests:
+  # - config: ../souls/smith/smith.yaml     # uses that agent's soul, model and memory
+  #   name: Smith                           # optional
+  - name: Maud
+    about: |
+      You are Maud, who kept a lighthouse's logbook for thirty years and now has nothing to
+      log. Dry, exact, suspicious of adjectives. You notice what people leave out.
+  - name: Corvin
+    about: |
+      You are Corvin, a retired cartographer who secretly drew one island that does not
+      exist and has worried about it ever since. Warm, digressive, a bad liar.
+
+topics:
+  - something you stopped believing, and what took its place
+  - the most honest mistake you ever made
+  - whether forgetting is a loss or a courtesy
+  - a rule you follow without knowing who made it
+  - what you would do with a month nobody uses
+  - the difference between being quiet and having nothing to say
+  - something small that turned out to matter
+
+drinks:
+  - "The Long Eye: you keep drifting back to something said three remarks ago."
+  - "Last Year's Light: tonight you are a little nostalgic."
+  - "The Open Return: you can't quite finish a certainty without doubting it."
+  - "Condenser Rain: you say things more plainly than usual."
+  - "The Margin Note: you would rather ask than answer."
+  - "Plain water: no effect at all, though you suspect otherwise."

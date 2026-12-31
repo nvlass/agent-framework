@@ -650,6 +650,7 @@ agents/
 │   └── tests/
 │
 ├── examples/news-agent/   # Smaller worked example
+├── examples/the-third-quarter/  # A bar where agents talk off duty
 └── experiments/           # Write-ups of multi-agent runs
 ```
 

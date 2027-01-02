@@ -366,7 +366,7 @@ Use **event-based communication with shared context**:
 ---
 
 ### 5. agent-core (Phase 1 + Multi-agent Complete)
-**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 264 tests.
+**Status:** Phase 1 done + multi-agent (spawn, mailbox, bounded conversations) — 265 tests.
 Backends: llama.cpp, Fireworks, Anthropic, xAI/any OpenAI-compatible API
 **Location:** `./core/`
 
@@ -719,7 +719,7 @@ agents/
 
 ### Running the tests
 
-Each package is tested from its own directory (939 tests in total):
+Each package is tested from its own directory (940 tests in total):
 
 ```bash
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v

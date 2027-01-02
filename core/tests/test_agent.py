@@ -1,6 +1,8 @@
 """Tests for AgentRole and AgentInstance."""
 
 import logging
+
+import pytest
 import os
 import tempfile
 from pathlib import Path
@@ -202,7 +204,25 @@ class TestAgentInstance:
 
 
 class TestLogging:
-    def test_default_level_is_warning(self):
+    PACKAGES = ("agent_core", "agent_patterns", "agent_tools")
+
+    @pytest.fixture(autouse=True)
+    def _restore_levels(self, monkeypatch):
+        monkeypatch.delenv("AGENT_LOG_LEVEL", raising=False)
+        for pkg in self.PACKAGES:
+            monkeypatch.setattr(logging.getLogger(pkg), "handlers", [])
+        before = {pkg: logging.getLogger(pkg).level for pkg in self.PACKAGES}
+        yield
+        for pkg, level in before.items():
+            logging.getLogger(pkg).setLevel(level)
+
+    @staticmethod
+    def _standalone(monkeypatch):
+        # Inside the test: pytest adds its own root handlers just before it starts.
+        monkeypatch.setattr(logging.getLogger(), "handlers", [])
+
+    def test_default_level_is_warning(self, monkeypatch):
+        self._standalone(monkeypatch)
         _configure_logging("WARNING")
         assert logging.getLogger("agent_core").level == logging.WARNING
 
@@ -211,10 +231,18 @@ class TestLogging:
         _configure_logging("WARNING")
         assert logging.getLogger("agent_core").level == logging.DEBUG
 
-    def test_all_packages_configured(self):
+    def test_all_packages_configured(self, monkeypatch):
+        self._standalone(monkeypatch)
         _configure_logging("INFO")
-        for pkg in ("agent_core", "agent_patterns", "agent_tools"):
+        for pkg in self.PACKAGES:
             assert logging.getLogger(pkg).level == logging.INFO
+
+    def test_program_with_its_own_logging_is_left_alone(self, monkeypatch):
+        monkeypatch.setattr(logging.getLogger(), "handlers", [logging.NullHandler()])
+        logging.getLogger("agent_core").setLevel(logging.INFO)
+        AgentInstance(AgentRole(name="child"), MockChatLLM([]))
+        assert logging.getLogger("agent_core").level == logging.INFO
+        assert not logging.getLogger("agent_core").handlers
 
 
 class _StubToolResult:

@@ -34,6 +34,8 @@ def _configure_logging(level_str: str) -> None:
     Adds a StreamHandler only if none are already configured.
     """
     env_level = os.environ.get("AGENT_LOG_LEVEL", "").strip().upper()
+    if logging.getLogger().handlers and not env_level:
+        return  # the program has its own logging; a spawned agent must not change it
     level_name = env_level if env_level else level_str.upper()
     level = getattr(logging, level_name, logging.WARNING)
 

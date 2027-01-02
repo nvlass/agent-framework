@@ -25,7 +25,10 @@ from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Footer, Header, Input, RichLog, TabbedContent, TabPane
+from textual.message import Message
+from textual.widgets import (
+    Footer, Header, Input, RichLog, TabbedContent, TabPane, TextArea,
+)
 
 from agent_tools.core.executor import ToolExecutor
 
@@ -74,6 +77,30 @@ from assistant.config import (
 log = logging.getLogger(__name__)
 
 
+class MessageInput(TextArea):
+    """Multi-line message box: Enter sends; pasted text keeps its lines."""
+
+    # Most terminals can't tell Shift+Enter from Enter; Ctrl+J works in all of them.
+    NEWLINE_KEYS = ("ctrl+j", "shift+enter", "alt+enter")
+
+    class Submitted(Message):
+        def __init__(self, text: str) -> None:
+            super().__init__()
+            self.text = text
+
+    def _on_key(self, event) -> None:
+        if event.key == "enter":
+            event.stop()
+            event.prevent_default()
+            self.post_message(self.Submitted(self.text))
+            self.text = ""
+        elif event.key in self.NEWLINE_KEYS:
+            event.stop()
+            event.prevent_default()
+            self.insert("\n")
+        # Textual passes every other key on to TextArea itself.
+
+
 class AssistantApp(App):
     """Textual TUI for the personal assistant."""
 
@@ -90,7 +117,9 @@ class AssistantApp(App):
         border: solid $accent;
     }
     #input-bar {
-        height: 3;
+        height: auto;
+        min-height: 3;
+        max-height: 12;
         dock: bottom;
     }
     """
@@ -100,7 +129,7 @@ class AssistantApp(App):
         Binding("ctrl+k", "compact_ctx", "Compact context"),
         Binding("ctrl+m", "show_tab('tab-messages')", "Messages"),
         Binding("ctrl+t", "show_tab('tab-todos')", "Todos"),
-        Binding("ctrl+j", "show_tab('tab-journal')", "Journal"),
+        Binding("ctrl+l", "show_tab('tab-journal')", "Journal"),
     ]
 
     def __init__(self, cfg: dict, **kwargs) -> None:
@@ -143,22 +172,21 @@ class AssistantApp(App):
                     yield RichLog(id="journal-log", wrap=True, markup=True, highlight=False)
                 with TabPane("Proposals", id="tab-proposals"):
                     yield RichLog(id="proposal-log", wrap=True, markup=True, highlight=False)
-        yield Input(placeholder="Type a message…", id="input-bar")
+        message = MessageInput(id="input-bar")
+        message.border_subtitle = "Enter: send · Ctrl+J: new line"
+        yield message
         yield Footer()
 
     def on_mount(self) -> None:
         self.run_worker(self._agent_loop, thread=True, name="agent-loop")
-        self.query_one("#input-bar", Input).focus()
+        self.query_one("#input-bar", MessageInput).focus()
 
     # ------------------------------------------------------------------
     # Input handling
     # ------------------------------------------------------------------
 
-    def on_input_submitted(self, event: Input.Submitted) -> None:
-        if event.input.id != "input-bar":
-            return  # ignore Enter in search boxes
-        text = event.value.strip()
-        self.query_one("#input-bar", Input).value = ""
+    def on_message_input_submitted(self, event: MessageInput.Submitted) -> None:
+        text = event.text.strip()
         if text:
             self._input_queue.put(text)
 

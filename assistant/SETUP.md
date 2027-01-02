@@ -115,6 +115,12 @@ new file (and set `memory_backend: lite`):
 python import_to_lite.py backup/agent_memory.db agent_memory_lite.db
 ```
 
+## Typing and pasting
+
+Pasted text stays one message. In the TUI, Enter sends and Ctrl+J starts a new line
+(Shift+Enter too, where the terminal supports it). In the plain console, a paste of
+several lines is sent by pressing Enter on an empty line.
+
 ## Key YAML config options
 
 | Key | Default | Description |

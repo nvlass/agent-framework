@@ -103,6 +103,37 @@ def _save_readline_history() -> None:
         pass
 
 
+def _read_burst() -> list[str]:
+    """Read one line, plus any that arrive right behind it, as in a paste."""
+    lines = []
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            if lines:
+                return lines
+            raise EOFError
+        lines.append(line.rstrip("\n"))
+        if not sys.stdin.isatty() or not select.select([sys.stdin], [], [], 0.1)[0]:
+            return lines
+
+
+def _read_message() -> str:
+    """Read a typed line, or a whole multi-line paste as one message.
+
+    The terminal holds back a paste's last line until Enter is pressed, so a
+    paste is only finished by an Enter on an empty line.
+    """
+    lines = _read_burst()
+    if len(lines) == 1:
+        return lines[0]
+    while True:
+        print("[Several lines: press Enter on an empty line to send]", flush=True)
+        more = _read_burst()
+        if more == [""]:
+            return "\n".join(lines)
+        lines += more
+
+
 def _input(prompt: str, timeout: float | None = None) -> str | None:
     """Read a line from stdin with an optional timeout (seconds).
 
@@ -119,10 +150,7 @@ def _input(prompt: str, timeout: float | None = None) -> str | None:
                 sys.stdout.write("\r" + " " * len(prompt) + "\r")
                 sys.stdout.flush()
                 return None
-            line = sys.stdin.readline()
-            if not line:
-                raise EOFError
-            return line.rstrip("\n")
+            return _read_message()
         except (AttributeError, OSError):
             pass  # select not available (Windows) — fall through
     try:

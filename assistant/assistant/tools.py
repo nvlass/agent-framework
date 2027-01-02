@@ -21,6 +21,7 @@ fetch_readable requires html2text; PDF support additionally requires pdfminer.si
 search_arxiv uses only stdlib (xml, urllib) — no extra deps.
 """
 
+import json
 import threading
 import time
 
@@ -174,11 +175,19 @@ def build_assistant_tools(
                     type="string",
                     description="URL to fetch (http/https). PDFs are detected automatically.",
                 ),
+                ToolParameter(
+                    name="start",
+                    type="integer",
+                    description="Character to start from, to continue a page that was "
+                                "truncated (default 0)",
+                    required=False,
+                    default=0,
+                ),
             ],
             returns="string",
             permission=PermissionLevel.READ,
             timeout_seconds=30,
-            execute=lambda url: _fetch_readable(url, read_chars),
+            execute=lambda url, start=0: _fetch_readable(url, read_chars, start),
         ))
       except ImportError:
         pass  # html2text not installed — tool simply absent
@@ -455,10 +464,39 @@ def build_assistant_tools(
         ))
         registry.register(ToolDefinition(
             name="list_scheduled_tasks",
-            description="List all scheduled tasks (active, on hold and completed).",
-            parameters=[],
+            description=(
+                "List all scheduled tasks (active, on hold and completed), with the start "
+                "of each prompt. Give a task_id to see that task's whole prompt."
+            ),
+            parameters=[
+                ToolParameter(name="task_id", type="integer",
+                              description="Show only this task, in full (default 0 = list all)",
+                              required=False, default=0),
+            ],
             returns="string", permission=PermissionLevel.READ, timeout_seconds=5,
-            execute=lambda: task_scheduler.list_tasks(),
+            execute=lambda task_id=0: (task_scheduler.show_task(task_id) if task_id
+                                       else task_scheduler.list_tasks()),
+        ))
+        registry.register(ToolDefinition(
+            name="edit_scheduled_task",
+            description=(
+                "Change the prompt and/or the time of an active or held scheduled task. "
+                "What you leave out stays as it is. A new prompt replaces the whole old "
+                "one, so read it first with list_scheduled_tasks."
+            ),
+            parameters=[
+                ToolParameter(name="task_id", type="integer", description="Task ID"),
+                ToolParameter(name="prompt", type="string", description="New prompt, in full",
+                              required=False, default=""),
+                ToolParameter(name="when", type="string",
+                              description="New one-shot time: YYYY-MM-DD HH:MM",
+                              required=False, default=""),
+                ToolParameter(name="cron", type="string",
+                              description="New cron expression for a recurring task",
+                              required=False, default=""),
+            ],
+            returns="string", permission=PermissionLevel.WRITE, timeout_seconds=5,
+            execute=task_scheduler.edit_task,
         ))
         registry.register(ToolDefinition(
             name="run_held_task",
@@ -743,6 +781,28 @@ def build_assistant_tools(
             permission=PermissionLevel.WRITE,
             timeout_seconds=10,
             execute=lambda path, content, append=False: file_tools.write_file(path, content, append),
+        ))
+
+        registry.register(ToolDefinition(
+            name="save_page",
+            description=(
+                "Download a web page, PDF or data feed straight into a file in the work "
+                "directory, without loading it into the conversation. Pages and PDFs are "
+                "saved as readable text, JSON unchanged. Use for anything long that you "
+                "want to keep, search with search_files, or process with code."
+            ),
+            parameters=[
+                ToolParameter("url", "string", "URL to download (http/https)"),
+                ToolParameter("path", "string",
+                              "File path relative to the work directory, e.g. 'feeds/jobs.json'"),
+                ToolParameter("raw", "boolean",
+                              "If true, save the source (HTML, XML) unchanged",
+                              required=False, default=False),
+            ],
+            returns="string",
+            permission=PermissionLevel.WRITE,
+            timeout_seconds=60,
+            execute=lambda url, path, raw=False: _save_page(file_tools, url, path, raw),
         ))
 
         registry.register(ToolDefinition(
@@ -1193,20 +1253,19 @@ def _run_python_tool(
     return "\n".join(parts) + suffix
 
 
-def _fetch_full_text(url: str, _max_retries: int = 3) -> tuple[str | None, str | None]:
-    """Fetch a URL and return (full_readable_text, None) or (None, error_message).
+def _fetch_bytes(url: str, _max_retries: int = 3) -> tuple[bytes | None, str, str | None]:
+    """Fetch a URL and return (body, content_type, error_message).
 
-    The text is untruncated — callers truncate (fetch_readable) or summarise
-    (digest) as they see fit. Handles HTML and PDF; retries transient 429/503
-    with backoff. The error strings are complete, user-facing messages.
+    Retries transient 429/503 with backoff. The error strings are complete,
+    user-facing messages.
     """
     import time
     import urllib.error
     import urllib.request
-    try:
-        import html2text
-    except ImportError:
-        return None, "Fetch failed: html2text not installed (pip install html2text)."
+
+    # urllib would also open file:// and read anything on this machine.
+    if not url.lower().startswith(("http://", "https://")):
+        return None, "", f"Fetch failed: only http and https URLs are supported (got {url!r})."
 
     req = urllib.request.Request(
         url, headers={"User-Agent": "assistant-agent/1.0 (research tool; respectful bot)"}
@@ -1232,37 +1291,110 @@ def _fetch_full_text(url: str, _max_retries: int = 3) -> tuple[str | None, str |
                 time.sleep(wait)
                 continue
             if exc.code in (429, 503):
-                return None, (
+                return None, "", (
                     f"Fetch rate-limited (HTTP {exc.code}) after {_max_retries} retries. "
                     f"This is TRANSIENT — retry later or use a different source. Do not "
                     f"treat {url} as permanently unavailable, and do not stop the task or "
                     f"ask the user for data you can find yourself."
                 )
-            return None, f"Fetch failed: HTTP Error {exc.code}: {exc.reason}"
+            return None, "", f"Fetch failed: HTTP Error {exc.code}: {exc.reason}"
         except Exception as exc:
-            return None, f"Fetch failed: {exc}"
+            return None, "", f"Fetch failed: {exc}"
     if raw is None:
-        return None, f"Fetch failed: no response for {url}"
+        return None, "", f"Fetch failed: no response for {url}"
+    return raw, content_type, None
+
+
+def _fetch_full_text(url: str) -> tuple[str | None, str | None]:
+    """Fetch a URL and return (full_readable_text, None) or (None, error_message).
+
+    The text is untruncated — callers truncate (fetch_readable) or summarise
+    (digest) as they see fit. Handles HTML, PDF and JSON.
+    """
+    raw, content_type, err = _fetch_bytes(url)
+    if err is not None:
+        return None, err
 
     # PDF detection: Content-Type header or URL extension
-    is_pdf = "application/pdf" in content_type or url.lower().split("?")[0].endswith(".pdf")
-    if is_pdf:
+    if "application/pdf" in content_type or url.lower().split("?")[0].endswith(".pdf"):
         return _extract_pdf_text(raw), None
 
-    text_body = raw.decode("utf-8", errors="replace")
+    body = raw.decode("utf-8", errors="replace")
+    data = _parse_json(body, content_type)
+    if data is not None:
+        return _json_records(data), None
+
+    try:
+        import html2text
+    except ImportError:
+        return None, "Fetch failed: html2text not installed (pip install html2text)."
     h = html2text.HTML2Text()
     h.body_width = 0
-    return h.handle(text_body), None
+    return h.handle(body), None
 
 
-def _fetch_readable(url: str, max_chars: int = _FETCH_MAX_CHARS) -> str:
+def _parse_json(body: str, content_type: str):
+    if "json" not in content_type and not body.lstrip().startswith(("{", "[")):
+        return None
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
+def _json_records(data) -> str:
+    """JSON as text with one record per paragraph, so that digest's chunks never
+    cut a record in half."""
+    def line(value) -> str:
+        return json.dumps(value, ensure_ascii=False)
+
+    if isinstance(data, list):
+        return "\n\n".join(map(line, data))
+    if isinstance(data, dict):
+        lists = [k for k, v in data.items() if isinstance(v, list)]
+        if lists:
+            key = max(lists, key=lambda k: len(line(data[k])))
+            rest = {k: v for k, v in data.items() if k != key}
+            return "\n\n".join([line(rest), f"{key} ({len(data[key])}):", *map(line, data[key])])
+    return json.dumps(data, ensure_ascii=False, indent=1)
+
+
+def _fetch_readable(url: str, max_chars: int = _FETCH_MAX_CHARS, start: int = 0) -> str:
     text, err = _fetch_full_text(url)
     if err is not None:
         return err
-    if len(text) > max_chars:
-        cut = text.rfind("\n", 0, max_chars)
-        text = text[: cut if cut != -1 else max_chars] + "\n\n[... truncated ...]"
-    return text
+    start = max(0, start)
+    total = len(text)
+    if start and start >= total:
+        return f"Nothing there: the page has {total:,} characters."
+    end = total
+    if total - start > max_chars:
+        cut = text.rfind("\n", start, start + max_chars)
+        end = cut if cut > start else start + max_chars
+    shown = text[start:end]
+    if start or end < total:
+        shown += f"\n\n[... truncated: characters {start:,} to {end:,} of {total:,}."
+        shown += f" Continue with start={end} ...]" if end < total else " This is the end ...]"
+    return shown
+
+
+def _save_page(file_tools, url: str, path: str, raw: bool = False) -> str:
+    body, content_type, err = _fetch_bytes(url)
+    if err is not None:
+        raise ValueError(err)
+    if "application/pdf" in content_type or body[:5] == b"%PDF-":
+        text = _extract_pdf_text(body)
+    else:
+        text = body.decode("utf-8", errors="replace")
+        if not raw and _parse_json(text, content_type) is None:
+            try:
+                import html2text
+            except ImportError:
+                raise ValueError("html2text is not installed; use raw=true") from None
+            h = html2text.HTML2Text()
+            h.body_width = 0
+            text = h.handle(text)
+    return f"{file_tools.write_file(path, text)} Source: {url}"
 
 
 def _extract_pdf_text(data: bytes) -> str:
@@ -1297,7 +1429,8 @@ def _extract_pdf_text(data: bytes) -> str:
 _DIGEST_SINGLE_SYS = (
     "You extract and synthesise only what is relevant to a specific question "
     "from a document. Ignore everything unrelated. Be concrete and faithful — "
-    "quote figures, names, and specifics; never invent."
+    "quote figures, names, and specifics; never invent. If asked for items, list "
+    "every one that matches."
 )
 _DIGEST_SINGLE_USER = (
     "Question: {focus}\n\n"
@@ -1308,7 +1441,8 @@ _DIGEST_SINGLE_USER = (
 _DIGEST_MAP_SYS = (
     "You are scanning ONE part of a larger document for anything relevant to a "
     "question. Return only the relevant facts/passages from this part, concise "
-    "and faithful. If nothing here is relevant, reply exactly: NOTHING RELEVANT."
+    "and faithful. If asked for items, list every one that matches. If nothing here "
+    "is relevant, reply exactly: NOTHING RELEVANT."
 )
 _DIGEST_MAP_USER = (
     "Question: {focus}\n\n"
@@ -1317,7 +1451,8 @@ _DIGEST_MAP_USER = (
 )
 _DIGEST_REDUCE_SYS = (
     "You synthesise per-section extracts into one focused answer to a question. "
-    "Merge duplicates, keep specifics, note if the evidence is thin. Faithful only."
+    "Merge duplicates, but don't leave out distinct items. Keep specifics, note if the "
+    "evidence is thin. Faithful only."
 )
 _DIGEST_REDUCE_USER = (
     "Question: {focus}\n\n"
@@ -1335,8 +1470,13 @@ def _chunk_text(text: str, size: int) -> list[str]:
             if cur:
                 chunks.append(cur)
                 cur = ""
-            for j in range(0, len(para), size):
-                chunks.append(para[j:j + size])
+            while len(para) > size:
+                cut = max(para.rfind("\n", size // 2, size), para.rfind(" ", size // 2, size))
+                cut = cut if cut > 0 else size
+                chunks.append(para[:cut])
+                para = para[cut:].lstrip()
+            if para:
+                chunks.append(para)
             continue
         if cur and len(cur) + len(para) + 2 > size:
             chunks.append(cur)
@@ -1361,27 +1501,46 @@ def _map_reduce_digest(text: str, focus: str, llm, origin: str,
     from assistant.conversation import _call_llm_raw
     from assistant.config import strip_channel_markup
 
+    clipped = 0  # answers that hit their length limit
+
     def _one(sys_prompt: str, user_prompt: str, max_tokens: int) -> str:
+        nonlocal clipped
         resp = _call_llm_raw(
             llm,
             [{"role": "system", "content": sys_prompt},
              {"role": "user", "content": user_prompt}],
             max_tokens=max_tokens, temperature=0.3,
         )
-        return strip_channel_markup(
-            (resp["choices"][0]["message"].get("content") or "").strip())
+        choice = resp["choices"][0]
+        clipped += choice.get("finish_reason") == "length"
+        return strip_channel_markup((choice["message"].get("content") or "").strip())
+
+    def _notes(dropped: int = 0, failed: int = 0, parts: int = 1) -> str:
+        """Say what is missing: an incomplete digest must not look like a full one."""
+        notes = []
+        if dropped:
+            notes.append(f"document exceeded the {_DIGEST_MAX_CHUNKS}-chunk cap; the last "
+                         f"{dropped} section(s) were not scanned")
+        if failed:
+            notes.append(f"{failed} of {parts} section(s) could not be read (model error)")
+        if clipped:
+            notes.append("output was cut off at its length limit, so items may be missing; "
+                         "ask a narrower question")
+        return f"\n\n[Note: INCOMPLETE: {'; '.join(notes)}.]" if notes else ""
 
     # Small enough to fold in one pass.
     if len(text) <= chunk_chars:
         try:
             out = _one(_DIGEST_SINGLE_SYS,
-                       _DIGEST_SINGLE_USER.format(focus=focus, text=text), 700)
+                       _DIGEST_SINGLE_USER.format(focus=focus, text=text), 2000)
         except Exception as exc:
             # LLM unavailable — fall back to plain truncation, better than nothing.
             head = text[:_FETCH_MAX_CHARS]
             return (f"[digest LLM unavailable ({exc}); returning truncated raw "
                     f"text from {origin} instead.]\n\n{head}")
-        return _digest_wrap(out or "(no relevant content found)", origin)
+        if not out:
+            out = "(no answer)" if clipped else "(no relevant content found)"
+        return _digest_wrap(out, origin) + _notes()
 
     # Map: score each chunk against the focus, keep the relevant extracts.
     chunks = _chunk_text(text, chunk_chars)
@@ -1391,32 +1550,34 @@ def _map_reduce_digest(text: str, focus: str, llm, origin: str,
         chunks = chunks[:_DIGEST_MAX_CHUNKS]
 
     extracts: list[str] = []
+    failed = 0
+    error: Exception | None = None
     for i, chunk in enumerate(chunks, 1):
         try:
             e = _one(_DIGEST_MAP_SYS,
                      _DIGEST_MAP_USER.format(focus=focus, i=i, n=len(chunks),
-                                             chunk=chunk), 400)
-        except Exception:
+                                             chunk=chunk), 1000)
+        except Exception as exc:
+            failed, error = failed + 1, exc
             continue  # skip a failed chunk rather than abort the whole digest
         if e and "NOTHING RELEVANT" not in e.upper():
             extracts.append(e)
 
-    drop_note = (f"\n\n[Note: document exceeded the {_DIGEST_MAX_CHUNKS}-chunk "
-                 f"cap; the last {dropped} section(s) were not scanned.]"
-                 if dropped else "")
-
+    if failed == len(chunks):
+        return (f"digest FAILED: the model could not read any part of {origin} ({error}). "
+                f"This says nothing about its content.")
     if not extracts:
         return (f"digest: nothing in {origin} was relevant to '{focus}'."
-                + drop_note)
+                + _notes(dropped, failed, len(chunks)))
 
     # Reduce: synthesise the extracts into one focused answer.
     joined = "\n\n---\n\n".join(extracts)
     try:
         out = _one(_DIGEST_REDUCE_SYS,
-                   _DIGEST_REDUCE_USER.format(focus=focus, extracts=joined), 800)
+                   _DIGEST_REDUCE_USER.format(focus=focus, extracts=joined), 2000)
     except Exception:
         out = joined  # reduce failed — raw extracts still beat nothing
-    return _digest_wrap(out, origin) + drop_note
+    return _digest_wrap(out or joined, origin) + _notes(dropped, failed, len(chunks))
 
 
 def _digest(source: str, focus: str, llm, chunk_chars: int = _DIGEST_CHUNK_CHARS) -> str:

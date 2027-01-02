@@ -221,7 +221,8 @@ nudge_interval: 0
 # ---------------------------------------------------------------------------
 # File tools — sandboxed read/write (disabled by default)
 # ---------------------------------------------------------------------------
-# Enables write_file, read_file, edit_file, search_files, restore_file and list_files.
+# Enables write_file, read_file, edit_file, search_files, restore_file, list_files
+# and save_page (download a page or feed into a file).
 # The last 5 versions of each overwritten or edited file are kept in .backups/.
 # The agent can only access paths inside work_dir — path traversal is blocked.
 # Relative paths inside work_dir are fine (e.g. "reports/lua.md").

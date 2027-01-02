@@ -140,6 +140,22 @@ class TestReactLoop:
         assert result.iterations == 3
         assert result.answer is None
 
+    def test_steps_are_shown_on_request(self):
+        steps = [ReasoningResult(thought="t", action="tool") for _ in range(5)]
+        ctx = make_context()
+        ReactLoop(FakeToolExecutor(), MockReasoner(steps), max_iterations=5,
+                  show_steps=True).execute(ctx)
+        notes = [o.splitlines()[-1] for o in ctx.observations]
+        assert notes[0] == "[Step 1 of 5]"
+        assert "three left" in notes[1] and "final answer" in notes[3]
+        assert notes[4] == "[Step 5 of 5]"
+
+    def test_steps_are_hidden_by_default(self):
+        ctx = make_context()
+        ReactLoop(FakeToolExecutor(), MockReasoner([ReasoningResult(thought="t", action="tool")])
+                  ).execute(ctx)
+        assert "[Step" not in ctx.observations[0]
+
     def test_tool_failure_recorded(self):
         """Failed tool calls should still be observed."""
         reasoner = MockReasoner([

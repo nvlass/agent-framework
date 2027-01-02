@@ -516,7 +516,7 @@ class WorkCycle:
                                     source="work-cycle")
         context = SharedContext(goal=Goal(description=goal_desc))
         loop = ReactLoop(self._executor, self._reasoner,
-                         max_iterations=self._max_iterations)
+                         max_iterations=self._max_iterations, show_steps=True)
         result = loop.run(context)
 
         if result.success:

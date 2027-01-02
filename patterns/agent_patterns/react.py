@@ -82,10 +82,22 @@ class ReactLoop(Pattern):
     """
 
     def __init__(self, tool_executor, reasoner: ReasonerInterface,
-                 max_iterations: int = 10) -> None:
+                 max_iterations: int = 10, show_steps: bool = False) -> None:
+        """show_steps: end each observation with "[Step i of N]", so the reasoner
+        can pace itself and wrap up before the limit."""
         self._tool_executor = tool_executor
         self._reasoner = reasoner
         self._max_iterations = max_iterations
+        self._show_steps = show_steps
+
+    def _step_note(self, step: int) -> str:
+        left = self._max_iterations - step
+        note = f"[Step {step} of {self._max_iterations}"
+        if left == 1:
+            note += ": one left. Use it for your final answer, not for a tool"
+        elif left == 3:
+            note += ": three left. Save unfinished work and note what comes next"
+        return note + "]"
 
     def run(self, context: SharedContext) -> PatternResult:
         """Execute the ReAct loop. Implements Pattern.run().
@@ -180,7 +192,9 @@ class ReactLoop(Pattern):
                     logger.warning("Iteration %d: tool %s error: %s", iterations,
                                    reasoning.action, tool_result.error)
                 logger.debug("Observation: %s", observation)
-                context.observations.append(observation)
+                context.observations.append(
+                    f"{observation}\n{self._step_note(iterations)}"
+                    if self._show_steps else observation)
                 classification = ActionResult.PROGRESS if tool_result.success \
                     else ActionResult.FAILURE
                 context.monitor.record_action(reasoning.action, observation, classification)

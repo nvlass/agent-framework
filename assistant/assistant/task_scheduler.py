@@ -110,6 +110,48 @@ class TaskScheduler:
             )
         return f"Recurring task #{cur.lastrowid} scheduled (next: {next_run})."
 
+    def edit_task(self, task_id: int, prompt: str = "", when: str = "",
+                  cron: str = "") -> str:
+        """Change the prompt and/or the time of an active or held task."""
+        if not (prompt or when or cron):
+            raise ValueError("Nothing to change: give a prompt, when or cron.")
+        if when and cron:
+            raise ValueError("Give either when or cron, not both.")
+        changes: dict = {}
+        if prompt:
+            changes["prompt"] = prompt
+        if when:
+            try:
+                dt = datetime.strptime(when.strip(), _DT_FMT)
+            except ValueError:
+                raise ValueError(f"Use YYYY-MM-DD HH:MM for when (got: {when!r})") from None
+            changes.update(type="once", cron_expr=None, next_run=dt.strftime(_DT_FMT))
+        if cron:
+            next_run = _cron_next(cron, datetime.now())
+            if next_run is None:
+                raise ValueError("Cron scheduling requires: pip install croniter")
+            changes.update(type="cron", cron_expr=cron, next_run=next_run)
+        if when or cron:
+            changes["active"] = _ACTIVE  # a held task with a new time is due again
+        columns = ", ".join(f"{name}=?" for name in changes)
+        with self._conn() as conn:
+            cur = conn.execute(
+                f"UPDATE scheduled_tasks SET {columns} WHERE id=? AND active IN (?, ?)",
+                (*changes.values(), task_id, _ACTIVE, _HELD))
+            if cur.rowcount == 0:
+                raise ValueError(f"No active or held task #{task_id}.")
+        return "Updated.\n" + self.show_task(task_id)
+
+    def show_task(self, task_id: int) -> str:
+        """One task with its whole prompt."""
+        with self._conn() as conn:
+            r = conn.execute("SELECT * FROM scheduled_tasks WHERE id=?", (task_id,)).fetchone()
+        if r is None:
+            raise ValueError(f"Task #{task_id} not found.")
+        repeats = f", repeats: {r['cron_expr']}" if r["cron_expr"] else ""
+        return (f"#{r['id']} [{_STATUS.get(r['active'], 'active')}] next: {r['next_run']}"
+                f"{repeats}\n{r['prompt']}")
+
     def list_tasks(self) -> str:
         with self._conn() as conn:
             rows = conn.execute(

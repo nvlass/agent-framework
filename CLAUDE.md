@@ -237,7 +237,7 @@ Use **familiarity + stakes gating** to avoid over-analysis:
 ---
 
 ### 4. agent-patterns (Phase 2 Complete)
-**Status:** Phase 2 done — Pattern ABC, events, ReactLoop, PlanExecutor, PlanAndExecute, ReflexionLoop (97 tests)
+**Status:** Phase 2 done — Pattern ABC, events, ReactLoop, PlanExecutor, PlanAndExecute, ReflexionLoop (99 tests)
 **Location:** `./patterns/`
 
 Reusable agent execution patterns:
@@ -461,7 +461,7 @@ The binding layer - agent identity, orchestration, and safety:
 
 ### 6. assistant (in active use)
 **Status:** Where the framework is exercised — long-running agents with their own
-soul, memory and journal (93 tests)
+soul, memory and journal (106 tests)
 **Location:** `./assistant/` — setup in [SETUP.md](./assistant/SETUP.md), souls in
 [SOUL_GUIDE.md](./assistant/SOUL_GUIDE.md)
 
@@ -719,7 +719,7 @@ agents/
 
 ### Running the tests
 
-Each package is tested from its own directory (940 tests in total):
+Each package is tested from its own directory (955 tests in total):
 
 ```bash
 cd mem && pip install -e ".[full,dev,cli]" && python -m pytest tests/ -v
@@ -735,7 +735,8 @@ The other packages need only pytest and their framework dependencies.
 3. Wire `GoalManager` into the work cycle (persistent goal tree, decomposition)
 4. Back off after repeated failures (billing/auth errors, a conversation turn that
    can't be answered) — these are currently retried blindly
-5. Limit tool steps per chat turn; let the agent see its own step/token/cost use
+5. Limit tool steps per chat turn; let the agent see its own token/cost use
+   (work cycles and spawned agents already see "[Step i of N]")
 6. Friction log: record refused calls and repeated errors, and let agents report
    what gets in their way
 

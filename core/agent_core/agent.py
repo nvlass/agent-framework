@@ -374,6 +374,7 @@ class AgentInstance:
                 tool_executor=executor,
                 reasoner=reasoner,
                 max_iterations=config.react.max_iterations,
+                show_steps=True,
             )
 
         elif config.pattern == "plan_and_execute":

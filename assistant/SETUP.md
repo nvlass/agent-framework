@@ -380,16 +380,22 @@ Requires a working local MTA (same setup as the news-agent digest — see
 Lets the agent write and run Python code. **Disabled by default.** Opt-in per agent
 via the `sandbox:` YAML section.
 
-### 1. Install firejail
+### 1. Install bubblewrap (recommended) or firejail
 
 ```bash
-sudo apt install firejail
+sudo apt install bubblewrap      # or: firejail
 ```
 
-Verify:
-```bash
-firejail --version
+With bubblewrap, this is enough to start; sections 2 and 3 are optional:
+
+```yaml
+sandbox:
+  work_dir: /path/to/agent/workdir   # the same folder as the file tools
+  backend: bwrap
 ```
+
+The code sees that folder and the system's own Python, not the rest of `/home`.
+A `python:` inside a virtualenv works only if the virtualenv is in `work_dir`.
 
 ### 2. Create a dedicated unix user (recommended)
 
@@ -444,6 +450,7 @@ sandbox:
 | Privilege escalation | Yes (`--noroot`) |
 | Polluting /tmp | Yes (`--private-tmp`) |
 | Writing outside work_dir | Yes (firejail home isolation) |
+| Reading API keys from the environment | Yes (only PATH, language and time zone are passed) |
 | Unlimited CPU/time | Yes (timeout parameter) |
 
 ### 6. What the sandbox does NOT prevent

@@ -56,8 +56,8 @@ def firejail_available(firejail_path: str | None = None) -> bool:
 def _bwrap_cmd(work_dir: Path, script_path: str, python: str = "python3") -> list[str]:
     """Build a bubblewrap command that:
       - Mounts /usr, /lib*, /bin, /sbin, /etc read-only (Python needs these)
-      - Mounts work_dir read-write at its real path
       - Hides /home and /root with a tmpfs
+      - Mounts work_dir read-write at its real path, and starts there
       - Gives a clean /tmp and /proc and /dev
       - Unshares all namespaces (network, mount, pid, ipc, uts)
     """
@@ -71,18 +71,20 @@ def _bwrap_cmd(work_dir: Path, script_path: str, python: str = "python3") -> lis
         "--ro-bind-try", "/bin",  "/bin",
         "--ro-bind-try", "/sbin", "/sbin",
         "--ro-bind",     "/etc",  "/etc",    # Python needs localtime, ssl certs, etc.
-        # Agent working directory — read-write
-        "--bind", w, w,
         # Isolated scratch space
         "--tmpfs", "/tmp",
         "--tmpfs", "/home",
         "--tmpfs", "/root",
+        # Agent working directory — read-write. Mounts apply in order, so this must
+        # follow the tmpfs mounts: one on /home would hide a work_dir inside it.
+        "--bind", w, w,
         # Kernel pseudo-filesystems Python expects
         "--proc", "/proc",
         "--dev",  "/dev",
         # Unshare everything (network, mount, pid, ipc, uts, cgroup)
         "--unshare-all",
         "--new-session",
+        "--chdir", w,
         "--",
         python, script_path,
     ]
@@ -252,6 +254,7 @@ def _run_with_file(
                 text=True,
                 timeout=timeout + 5,
                 cwd=str(work_dir),
+                env=_clean_env(work_dir),
             )
             return {
                 "stdout": result.stdout,
@@ -277,6 +280,13 @@ def _run_with_file(
             os.unlink(script_path)
         except OSError:
             pass
+
+
+def _clean_env(work_dir: Path) -> dict[str, str]:
+    """Environment for sandboxed code: no API keys or other secrets."""
+    keep = {k: v for k, v in os.environ.items()
+            if k in ("PATH", "LANG", "TZ") or k.startswith("LC_")}
+    return {**keep, "HOME": str(work_dir)}
 
 
 def _make_rlimit_fn(cpu_seconds: int):

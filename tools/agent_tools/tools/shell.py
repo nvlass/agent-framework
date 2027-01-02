@@ -58,6 +58,7 @@ def create_command_tool(
     description: Optional[str] = None,
     timeout_seconds: int = 30,
     working_dir: Optional[str] = None,
+    env: Optional[dict[str, str]] = None,
 ) -> ToolDefinition:
     """Factory that creates a template-based command execution tool.
 
@@ -76,6 +77,7 @@ def create_command_tool(
         description: Optional description (auto-generated if not provided)
         timeout_seconds: Maximum execution time
         working_dir: Optional working directory for the command
+        env: Environment for the command (default: inherit this process's)
 
     Returns:
         ToolDefinition with DANGEROUS permission level
@@ -102,6 +104,7 @@ def create_command_tool(
             text=True,
             timeout=timeout_seconds,
             cwd=working_dir,
+            env=env,
         )
         if result.returncode != 0:
             raise RuntimeError(

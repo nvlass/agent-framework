@@ -261,6 +261,21 @@ nudge_interval: 0
 #   sendmail_path: /usr/sbin/sendmail
 
 # ---------------------------------------------------------------------------
+# Commands — your own scripts as tools (none by default)
+# ---------------------------------------------------------------------------
+# Each entry becomes a tool. The command is fixed here; the agent only fills in the
+# {parameters}, which must match a pattern (the whole value) or be one of the choices.
+#
+# commands:
+#   publish_story:
+#     description: Submit a finished story for the website.
+#     run: [~/bin/publish_story, "{case}"]
+#     parameters:
+#       case: {description: "Which case, e.g. case01", pattern: "case[0-9]{2}"}
+#     timeout: 60                    # seconds (default 60)
+#     max_per_day: 3                 # default: no limit
+
+# ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
 

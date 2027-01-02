@@ -50,6 +50,7 @@ from assistant.wakeup import wake_up
 from assistant.todo import TodoDB
 from assistant.tools import build_assistant_tools
 from assistant.critic import CriticPass
+from assistant.commands import build_command_tools
 from assistant.file_tools import FileTools
 from assistant.extraction import ExtractionPass
 
@@ -472,6 +473,7 @@ class AssistantApp(App):
             conversation_bus=conversation_bus,
             file_tools=file_tools,
             mail_sender=mail_sender,
+            command_tools=build_command_tools(cfg),
             digest_llm=router.for_task("compaction"),
             enabled=enabled,
             sandbox_cfg=cfg.get("sandbox"),
@@ -931,6 +933,10 @@ def main() -> None:
     log_level = _resolve(args.log_level, file_cfg, "log_level", "WARNING")
     logging.basicConfig(level=getattr(logging, log_level))
 
+    try:
+        build_command_tools(cfg)  # report mistakes before the screen is taken over
+    except ValueError as exc:
+        sys.exit(f"Error in config: {exc}")
     app = AssistantApp(cfg=cfg)
     app.run()
 

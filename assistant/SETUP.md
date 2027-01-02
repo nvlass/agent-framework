@@ -151,6 +151,7 @@ several lines is sent by pressing Enter on an empty line.
 | `mailbox_db` | — | Shared SQLite path for inter-agent messaging — see Multi-agent section below |
 | `spawn_roles:` | — | Named child-agent role definitions — see Multi-agent section below |
 | `sandbox:` | — | Enable `python_exec` tool — see Sandbox section below |
+| `commands:` | — | Your own scripts as tools — see Commands section below |
 | `mail:` | — | Enable `send_email` tool, jailed to fixed recipients — see Mail section below |
 | `work_cycle:` | — | Autonomous ReAct work sessions — see Work cycle section below |
 | `log_level` | WARNING | Console log level (DEBUG/INFO/WARNING/ERROR) |
@@ -380,6 +381,32 @@ mail:
 
 Requires a working local MTA (same setup as the news-agent digest — see
 `examples/news-agent/README.md` for postfix notes).
+
+## Commands (your own scripts as tools)
+
+Turns a script into a tool without writing any code for it:
+
+```yaml
+commands:
+  publish_story:
+    description: Submit a finished story for the website. A human approves it first.
+    run: [~/bin/publish_story, "{case}"]
+    parameters:
+      case:
+        description: Which case, e.g. case01
+        pattern: "case[0-9]{2}"      # or choices: [case01, case02]
+    timeout: 60
+    max_per_day: 3
+```
+
+- The command runs without a shell. A `{parameter}` must be a whole argument, and its
+  whole value must match the pattern. Avoid patterns that allow a leading `-`, which
+  many programs read as an option.
+- The script can't be inside `work_dir`, where the agent could rewrite it.
+- It gets `PATH`, `HOME` and the language settings, but no API keys.
+- Exit with 0 and print what the agent should know. On any other exit code the agent is
+  told it failed, with what was written to stderr.
+- `max_per_day` is counted in memory, so a restart resets it.
 
 ## Sandbox (python_exec tool)
 

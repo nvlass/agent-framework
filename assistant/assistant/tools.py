@@ -63,6 +63,7 @@ def build_assistant_tools(
     conversation_bus=None,
     file_tools=None,
     mail_sender=None,
+    command_tools=(),
     digest_llm=None,
     enabled: dict | None = None,
     sandbox_cfg: dict | None = None,
@@ -91,6 +92,7 @@ def build_assistant_tools(
                           search_files, restore_file, list_files, all sandboxed to the configured work_dir.
         mail_sender:      Optional MailSender — enables the send_email tool, jailed
                           to the recipient aliases configured in the YAML.
+        command_tools:    Tools built from the ``commands:`` YAML section.
         sandbox_cfg:      Optional dict from the ``sandbox:`` YAML section.  When
                           provided, registers the ``python_exec`` tool.  Keys:
                           work_dir (str), timeout (int), use_firejail (bool),
@@ -1150,6 +1152,9 @@ def build_assistant_tools(
             permission=PermissionLevel.SAFE,
             execute=_talk_check,
         ))
+
+    for tool in command_tools if _on("commands") else ():
+        registry.register(tool)
 
     # ------------------------------------------------------------------
     # mail — jailed outbound email (recipients fixed in YAML)

@@ -74,6 +74,7 @@ from assistant.wakeup import DECIDE_PROMPT, wake_up
 from assistant.todo import TodoDB
 from assistant.tools import build_assistant_tools
 from assistant.critic import CriticPass
+from assistant.commands import build_command_tools
 from assistant.file_tools import FileTools
 from assistant.extraction import ExtractionPass
 from assistant.work_cycle import WorkCycle
@@ -311,6 +312,10 @@ def main():
     mail_sender = _build_mail_sender(cfg)
     work_dir_str = cfg.get("work_dir")
     file_tools = FileTools(Path(work_dir_str), int(cfg.get("read_chars") or 20_000)) if work_dir_str else None
+    try:
+        command_tools = build_command_tools(cfg)
+    except ValueError as exc:
+        sys.exit(f"Error in config: {exc}")
     registry = build_assistant_tools(buffer, llm, memory, todo_db, journal,
                                      task_scheduler=task_scheduler,
                                      research_agenda=research_agenda,
@@ -322,6 +327,7 @@ def main():
                                      conversation_bus=conversation_bus,
                                      file_tools=file_tools,
                                      mail_sender=mail_sender,
+                                     command_tools=command_tools,
                                      digest_llm=router.for_task("compaction"),
                                      enabled=cfg.get("tools"),
                                      sandbox_cfg=cfg.get("sandbox"),
